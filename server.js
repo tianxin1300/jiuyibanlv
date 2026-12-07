@@ -283,12 +283,22 @@ app.get("/deploy-config.js", (_req, res) => {
 app.use(["/api", "/v1", "/s"], forwardToWorker);
 
 const frontendDir = path.join(__dirname, "frontend");
-app.use(express.static(frontendDir, { index: "index.html" }));
+app.use(express.static(frontendDir, {
+  index: "index.html",
+  setHeaders(res, filePath) {
+    if (filePath.endsWith(".html") || filePath.endsWith(`${path.sep}sw.js`)) {
+      res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+    } else if (filePath.endsWith(".js") || filePath.endsWith(".css")) {
+      res.setHeader("Cache-Control", "no-cache");
+    }
+  },
+}));
 
 app.use((req, res, next) => {
   if ((req.method !== "GET" && req.method !== "HEAD") || req.path.startsWith("/api/") || req.path.startsWith("/v1/")) {
     return next();
   }
+  res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
   res.sendFile(path.join(frontendDir, "index.html"));
 });
 

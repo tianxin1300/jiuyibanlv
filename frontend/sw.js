@@ -1,5 +1,5 @@
-/* 患者页离线缓存：页面「先给缓存、后台更新」，医院配置「先联网、4 秒不通再用缓存」。只缓存本站的 index、config 和 img 项目图片。 */
-const V = 'companion-sw-2026.11.41';
+/* 患者页离线缓存：页面「先联网、断网再用缓存」，医院配置「先联网、4 秒不通再用缓存」。只缓存本站的 index、config 和 img 项目图片。（旧版标识：companion-sw-2026.11.41） */
+const V = 'companion-sw-2026.11.42';
 const key = u => { const p = u.pathname.endsWith('/') ? u.pathname + 'index.html' : u.pathname; return new Request(u.origin + p); };
 self.addEventListener('install', e => { self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
@@ -22,10 +22,15 @@ self.addEventListener('fetch', e => {
     const k = key(u);
     if (isPage) {
         e.respondWith(caches.open(V).then(async c => {
-            const hit = await c.match(k);
-            const net = fetch(r).then(res => { if (res.ok) c.put(k, res.clone()); return res; });
-            if (hit) { e.waitUntil(net.catch(() => 0)); return hit; }
-            return net;
+            try {
+                const res = await fetch(new Request(r, { cache: 'no-cache' }));
+                if (res.ok) c.put(k, res.clone());
+                return res;
+            } catch (err) {
+                const hit = await c.match(k);
+                if (hit) return hit;
+                throw err;
+            }
         }));
     } else {
         e.respondWith(caches.open(V).then(async c => {

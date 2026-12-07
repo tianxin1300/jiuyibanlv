@@ -1091,10 +1091,9 @@ html:has(body.pvmode){background:#fff!important}
 <button class="brand-mark" data-brand type="button" aria-label="播放品牌动画"><i class="orbit"></i><i class="ripple"></i></button>
 <p class="brand-eyebrow">AI CARE COMPANION</p>
 <h1 id="authTitle">就医伴侣</h1>
-<p class="sub">登录后使用医院服务、智能助手和七步任务。本机档案仍只保存在这台设备上。</p>
+<p class="sub">登录后可使用 AI 陪诊与医院服务；暂不登录也能本机建档记录。</p>
 <div id="authChoices" class="auth-actions"><button class="btn" id="authGoRegister" type="button">注册</button><button class="ghost" id="authGoLogin" type="button">登录</button></div>
 <button class="ghost" id="authSkip" type="button" style="width:100%;margin-top:10px">暂不登录，先记资料</button>
-<p class="sub" style="margin:8px 0 0">不登录也能新建档案、记录就诊和用药；医院服务与智能助手需要登录。</p>
 <form id="authForm" hidden>
 <label for="authUser">用户名</label><input id="authUser" name="user" autocomplete="username" maxlength="64" required>
 <label for="authPw">密码</label><input id="authPw" name="pw" type="password" autocomplete="current-password" minlength="6" maxlength="128" required>
@@ -2550,7 +2549,7 @@ function view() {
     if (CFG_LOAD) { a.innerHTML = '<div class="card"><h2>正在加载医院服务…</h2><p class="sub">网络较慢时可能需要几秒钟。您的个人资料保存在本机，不受影响。</p><button class="ghost" onclick="CFG_LOAD=false;S.skipCfg=1;view()">先使用我的个人档案</button></div>'; return; }
     if (CFG_ERR && !S.skipCfg) { a.innerHTML = '<div class="card"><h2>这个入口暂时无法打开</h2><p class="sub">' + (CFG_EXP ? '这个演示链接已到期（演示有效期已过）。' : '没有读取到这个入口的配置（入口代号：' + esc(HP_KEY) + '）。可能是演示链接已到期、链接不完整，或网络不稳定。') + '请联系提供这个链接的人获取新的链接。您的个人资料没有受影响。</p><button class="btn" onclick="S.skipCfg=1;view()">先使用我的个人档案</button></div>'; return; }
     const showHead = S.view === 'home' && !S.profiles.length;
-    let h = (showHead ? `<h1>${lgImg(30)}就医伴侣${HP ? '<small style="font-size:14px;color:var(--mute);font-weight:400"> · ' + esc(HP.n) + '</small>' : ''}</h1>` + '<p class="note" style="margin:0 0 12px;line-height:1.55"><b>本工具用于患者个人整理就诊资料，不是医院电子病历系统。</b><br>患者自行填写的资料不会自动发送给医院或医生。</p>' : '') + banners() ;
+    let h = (showHead ? `<h1>${lgImg(30)}就医伴侣${HP ? '<small style="font-size:14px;color:var(--mute);font-weight:400"> · ' + esc(HP.n) + '</small>' : ''}</h1><p class="sub" style="margin:0 0 12px">个人就诊资料本机整理工具 · 非医院电子病历</p>` : '') + banners();
     if (S.view === 'care' && typeof careView === 'function')
         h += careView();
     else if (S.view === 'bk')
@@ -2558,11 +2557,11 @@ function view() {
     else if (S.view === 'home' && S.profiles.length)
         h += homeView();
     else if (S.view === 'home')
-        h += hAI();
+        h += `<div class="card empty"><h2>开始建档</h2><p class="sub">选择就诊科室或病种，资料仅保存在本机。</p><div class="row"><button class="btn" data-act="new">新建档案</button><button class="ghost" data-act="demo">载入试用数据</button><button class="ghost" data-act="bk">从备份恢复</button></div></div>` + hAI() + hospitalZone() + hubData();
     else if (S.view === 'new') {
         const d = S.draft;
         h += backBar() + `<div class="card"><h2>新建档案</h2><label>成员称呼（必填）</label><input id="mn" placeholder="如 妈妈、小宇、我自己" value="${esc(d.member || '')}">
-<label><b style="background:#fff4e5;color:#8a4b00;border-radius:6px;padding:1px 7px;margin-right:4px">不是预约</b>下次复诊日期（可不填，之后也能补充；仅作个人提醒，不代表已预约或医院已登记）</label><input id="nvd_new" type="date" value="${esc(d.nvd || '')}">${(() => { const ks = Object.keys(D).filter(k => !TM[k]), dp = ks.filter(k => D[k].dept && deptOk(k)), ds = ks.filter(k => !D[k].dept && disOk(k)); const btn = k => `<button class="opt" style="--c:${COL[k]}" aria-pressed="${d.disease === k}" data-act="dis" data-d="${k}">${D[k].n}<small>${D[k].d}</small></button>`;
+<label>下次复诊日期（可选 · 仅作个人提醒，非预约）</label><input id="nvd_new" type="date" value="${esc(d.nvd || '')}">${(() => { const ks = Object.keys(D).filter(k => !TM[k]), dp = ks.filter(k => D[k].dept && deptOk(k)), ds = ks.filter(k => !D[k].dept && disOk(k)); const btn = k => `<button class="opt" style="--c:${COL[k]}" aria-pressed="${d.disease === k}" data-act="dis" data-d="${k}">${D[k].n}<small>${D[k].d}</small></button>`;
         const GRP = [['肿瘤与血液', ['tumor']], ['心血管与代谢', ['hyper', 'diabetes', 'cardio', 'thyroid', 'gout']], ['肾病与免疫', ['ckd', 'auto']], ['罕见病', ['rare']]], used = [];
         let dsHtml = GRP.map(g => { const L = g[1].filter(k => ds.includes(k)); L.forEach(k => used.push(k)); return L.length ? '<h3 class="pk-g">' + g[0] + '</h3><div class="opts">' + L.map(btn).join('') + '</div>' : ''; }).join('');
         const rest = ds.filter(k => !used.includes(k)); if (rest.length) dsHtml += '<h3 class="pk-g">其他</h3><div class="opts">' + rest.map(btn).join('') + '</div>';
@@ -2570,14 +2569,14 @@ function view() {
         return (selDept || selDis ? '<p class="sub" style="margin:10px 0 0">已选择：<b>' + esc(D[d.disease].n) + '</b></p>' : '') + (dp.length ? '<details class="pk-dp"' + (selDis ? '' : ' open') + '><summary><b>选择就诊科室</b> <span class="sub">· ' + dp.length + ' 个科室，先选科室最简单</span></summary><div class="opts">' + dp.map(btn).join('') + '</div></details>' : '') + (ds.length ? '<details class="pk-dis"' + ((S.disOpen || selDis || !dp.length) ? ' open' : '') + '><summary><b>' + (dp.length ? '或选择专科病种' : '选择病种') + '</b> <span class="sub">· ' + ds.length + ' 种，已有明确诊断时再用</span></summary>' + dsHtml + '</details>' : ''); })()}
 ${d.disease === 'other' ? `<label>疾病名称（必填）</label><input id="oname_new" maxlength="40" placeholder="按医生所告知填写，如 哮喘、肝病" value="${esc(d.oname || '')}">` : ''}
 ${d.disease === 'tumor' ? `<label>肿瘤类型</label><div style="display:flex;flex-wrap:wrap;gap:8px">${SUBS.map(s => `<button class="chip" aria-pressed="${d.sub === s}" data-act="sub" data-s="${s}">${s}</button>`).join('')}</div>` : ''}${d.disease === 'rare' ? `<label>患者类型</label><div class="checks"><label><input type="radio" name="ag" value="child" ${d.age === 'child' ? 'checked' : ''}>儿童</label><label><input type="radio" name="ag" value="adult" ${d.age === 'adult' ? 'checked' : ''}>成人</label></div>` : ''}
-<p class="sub">这里只是个人备忘，不会替您挂号、预约或通知医院。</p><div class="bar"><button class="ghost" data-act="cancel">取消</button><button class="btn" data-act="create">创建档案</button></div></div>`;
+<div class="bar"><button class="ghost" data-act="cancel">取消</button><button class="btn" data-act="create">创建档案</button></div></div>`;
     }
     else {
         const p = cur();
         if (!p)
-            h += `<div class="card empty"><h2>还没有档案</h2><p class="sub">选择就诊科室或专科病种，建立第一份档案。先选科室即可，病种可按需要选择。</p><button class="btn" data-act="new">新建档案</button> <button class="ghost" data-act="demo">载入试用数据</button> <button class="ghost" data-act="bk">从备份恢复</button></div>` + (typeof careEntryCard === 'function' ? careEntryCard() : '') + hospitalZone() + hubData() + homeDemo() + posCard();
+            h += `<div class="card empty"><h2>还没有档案</h2><p class="sub">选择就诊科室或专科病种，资料仅保存在本机。</p><div class="row"><button class="btn" data-act="new">新建档案</button><button class="ghost" data-act="demo">载入试用数据</button><button class="ghost" data-act="bk">从备份恢复</button></div></div>` + (typeof careEntryCard === 'function' ? careEntryCard() : '') + hospitalZone() + hubData() + homeDemo();
         else
-            h += `<div class="pnav" style="--c:${COL[p.disease]}"><div class="phd"><button class="back" data-act="home" aria-label="返回全部档案">‹ 返回</button><b class="pname">${esc(label(p))}</b></div>` + tabs() + `</div>` + (S.tab === "tl" ? tlView(p) : S.tab === "mx" ? mxView(p) : S.tab === "sm" ? smView(p) : S.tab === "ai" ? aiView(p) : visitFlowCard(p, flowVisit(p)) + `<div class="card hd" style="--c:${COL[p.disease]}"><h2>档案信息</h2><label>下次复诊日期（可不填）</label><div class="row"><input type="date" data-k="nvd" value="${esc(p.data.nvd || '')}" aria-label="下次复诊日期"><button class="ghost" data-act="tics" data-pid="${p.id}" data-v="1">下载日历提醒文件</button></div><p class="sub">填了日期，复诊前 14 天内首页会出现复诊准备卡，并带你去准备清单和摘要。</p><label>成员称呼</label><input data-mem="1" value="${esc(p.member)}">${secs(p)}${medsView(p)}<div class="bar"><span class="saved" id="sv">修改会自动保存在本机</span>${more('<button class="ghost del" data-act="del">删除档案</button>')}</div></div>`);
+            h += `<div class="pnav" style="--c:${COL[p.disease]}"><div class="phd"><button class="back" data-act="home" aria-label="返回全部档案">‹ 返回</button><b class="pname">${esc(label(p))}</b></div>` + tabs() + `</div>` + (S.tab === "tl" ? tlView(p) : S.tab === "mx" ? mxView(p) : S.tab === "sm" ? smView(p) : S.tab === "ai" ? aiView(p) : visitFlowCard(p, flowVisit(p)) + `<div class="card hd" style="--c:${COL[p.disease]}"><h2>档案信息</h2><label>下次复诊日期（可选）</label><div class="row"><input type="date" data-k="nvd" value="${esc(p.data.nvd || '')}" aria-label="下次复诊日期"><button class="ghost" data-act="tics" data-pid="${p.id}" data-v="1">下载日历文件</button></div><p class="sub">设定后将在复诊前 14 天开启准备清单。</p><label>成员称呼</label><input data-mem="1" value="${esc(p.member)}">${secs(p)}${medsView(p)}<div class="bar"><span class="saved" id="sv">修改会自动保存在本机</span>${more('<button class="ghost del" data-act="del">删除档案</button>')}</div></div>`);
     }
     h += foot();
     a.innerHTML = h;
@@ -2612,9 +2611,9 @@ function ccView(p) {
     const cc = p.data.cc || {}, sy = cc.sym || [];
     const chips = (list, on, act) => list.map(v => `<button class="chip" aria-pressed="${on(v)}" data-act="${act}" data-v="${esc(v)}">${esc(v)}</button>`).join('');
     const box = h => `<div style="display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 12px">${h}</div>`;
-    return `<details class="card ccd"${S.ccClosed ? '' : ' open'}><summary><b>这次不舒服的情况（主诉整理）</b></summary><p class="sub">点选或自己写，会整理进下面的复诊摘要。只整理您自己说的内容，不判断病情、不推荐科室、不解读检查报告。</p><p class="note" style="background:#fef2f2;color:#7a1f1f;border:1px solid #f3c9c9;border-radius:10px;padding:10px 12px;font-weight:600;text-shadow:none">如有胸痛、呼吸困难、意识不清、大出血等紧急情况，请立即拨打 120 或前往急诊，不要在这里整理。</p><label style="margin-top:0">哪里不舒服？（可多选）</label>${box(chips(CC_SYM, v => sy.includes(v), 'ccsym'))}<label>其他情况，用自己的话写</label><input data-k="ccx" value="${esc(p.data.ccx || '')}" placeholder="没找到合适的选项，可以直接写"><label>持续多久了？</label>${box(chips(CC_DUR, v => cc.dur === v, 'ccdur'))}<label>感觉有多难受？</label>${box(chips(CC_SEV, v => cc.sev === v, 'ccsev'))}<label>补充情况（可不填）</label><textarea data-k="ccn" placeholder="如：有慢性病、正在吃的药、药物过敏，做过哪些相关检查">${esc(p.data.ccn || '')}</textarea><div class="bar"><button class="ghost" data-act="ccref">更新下面的摘要预览</button> <button class="ghost" data-act="ccclr">清空这一块</button></div></details>`;
+    return `<details class="card ccd"${S.ccClosed ? '' : ' open'}><summary><b>主诉整理（这次不舒服）</b></summary><p class="note" style="background:#fef2f2;color:#7a1f1f;border:1px solid #f3c9c9;border-radius:10px;padding:8px 12px;font-weight:600;text-shadow:none">仅用于整理复诊摘要；胸痛、呼吸困难、意识不清等急症请立即拨打 120。</p><label style="margin-top:0">哪里不舒服（可多选）</label>${box(chips(CC_SYM, v => sy.includes(v), 'ccsym'))}<label>其他描述</label><input data-k="ccx" value="${esc(p.data.ccx || '')}" placeholder="直接用自己的话补充"><label>持续多久</label>${box(chips(CC_DUR, v => cc.dur === v, 'ccdur'))}<label>难受程度</label>${box(chips(CC_SEV, v => cc.sev === v, 'ccsev'))}<label>补充情况（可选）</label><textarea data-k="ccn" placeholder="如：慢性病、在用的药、过敏或做过的检查">${esc(p.data.ccn || '')}</textarea><div class="bar"><button class="ghost" data-act="ccref">更新摘要</button><button class="ghost" data-act="ccclr">清空</button></div></details>`;
 }
-const foot = () => `<div class="foot2"><details><summary><svg class="ic il" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M7 12h10"/></svg>紧急情况请拨 <b>120</b> · 免责声明</summary><p>身体出现紧急情况，请立即就医或拨打急救电话（国内 120）。本工具不是医疗设备，不能替代医生面诊。</p><p>所有数值与资料均为用户自行录入，仅作就诊参考，不能用于诊断。</p><p>本工具不属于医疗器械；资料仅供复诊、多学科会诊给医师参考，不可自行调整治疗方案。</p><p><button class="ghost" data-act="priv">查看隐私说明</button> <button class="ghost" data-act="notice">打印用户须知</button></p><p class="sub">版本 ${APP_VER}${HP ? ' · ' + esc(HP.n) : ''}。医院更新页面后，重新打开原链接即可用上新版，已有资料不受影响；如果还是旧样子，请关闭页面后再打开。</p></details></div>`;
+const foot = () => `<div class="foot2"><details><summary><svg class="ic il" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M7 12h10"/></svg>资料仅存本机 · 不替代医生 · 急症拨 <b>120</b></summary><p>本工具非医疗器械或电子病历，录入内容仅供本人整理与复诊参考；如遇紧急情况请立即拨打 120 就医。</p><div class="bar" style="margin-top:8px"><button class="ghost" data-act="priv">隐私说明</button><button class="ghost" data-act="notice">用户须知</button></div><p class="sub">版本 ${APP_VER}${HP ? ' · ' + esc(HP.n) : ''}</p></details></div>`;
 function afterRender() { document.querySelectorAll('img[data-img]').forEach(async (i) => { try {
     const b = await iget(i.dataset.img);
     if (b)
@@ -2959,33 +2958,31 @@ function smData(p, rgo) {
         top.push({ h: '上次就诊以来（患者自填）', lines: ['上次就诊：' + lastV.date + (lastV.hosp ? ' · ' + lastV.hosp : '')].concat(since.length ? since.slice(0, 6).map(line).concat(since.length > 6 ? ['另有 ' + (since.length - 6) + ' 条较早记录，见下方或时间线'] : []) : ['此后没有新记录']) });
     }
     sec.splice(1, 0, ...top);
-    let title = niceMember(p.member) + ' · ' + dn(p) + (p.disease === 'rare' ? (p.age === 'child' ? '（儿童）' : '（成人）') : '') + ' 复诊摘要', meta = '生成于 ' + today() + ' · 记录范围：' + ({ '3m': '近3个月', '6m': '近半年', all: '全部' }[rg]), note = '请先核对内容是否完整、准确，再带给医生。本摘要由用户自行录入的资料整理而成，仅供复诊参考，不含诊断或解读。标 ▲ 的指标，表示最新值超出页面中所设或通用的参考范围，仅作提示。';
+    let title = niceMember(p.member) + ' · ' + dn(p) + (p.disease === 'rare' ? (p.age === 'child' ? '（儿童）' : '（成人）') : '') + ' 复诊摘要', meta = '生成于 ' + today() + ' · ' + ({ '3m': '近3个月', '6m': '近半年', all: '全部' }[rg]) + ' · 个人录入', note = '仅供复诊核对参考，不含诊断或解读；标 ▲ 表示超出所设参考范围。';
     if (S.sbr) {
         const keep = ['关键提示', '这次想说的不适情况', '这次想问医生的问题', '上次就诊以来', '目前在用的药', '患者转述的医嘱', '指标变化', '近期症状与不良反应'];
         const ns = sec.filter(x => keep.some(k => x.h.startsWith(k))).map(x => ({ h: x.h, lines: x.lines.slice(0, 6).concat(x.lines.length > 6 ? ['另有 ' + (x.lines.length - 6) + ' 条，见详细版'] : []) }));
         sec.length = 0; ns.forEach(x => sec.push(x));
         meta += ' · 一页精简版';
     }
-    meta += ' · 以下内容由患者自行录入，未经医院核验';
     return { title, meta, note, sec, tl, md: '# ' + title + '\n> ' + meta + '\n\n' + sec.map(x => '## ' + x.h + '\n' + x.lines.map(l => '- ' + l).join('\n')).join('\n\n') + '\n\n> ' + note };
 }
 const CKT = { op: ['门诊', ['身份证', '医保卡 / 就诊卡', '既往病历和出院小结', '近期检查和化验单', '影像报告或片子', '正在用的药物清单（含剂量）', '复诊摘要（打印或手机里）', '这次想问医生的问题', '笔和本子', '手机和充电宝']], in: ['住院', ['身份证', '医保卡', '入院通知或住院证', '既往病历和出院小结', '检查单和影像资料', '正在用的药物清单（含剂量）', '洗漱用品', '换洗衣物和拖鞋', '水杯和餐具', '手机、充电器和充电宝', '家属联系方式']], re: ['复查', ['身份证', '医保卡 / 就诊卡', '复查预约单', '上次复诊记录', '上次检查结果', '正在用的药物清单（含剂量）', '确认医院通知的检查前准备要求', '这次想问医生的问题', '复诊摘要（打印或手机里）']] };
 function ckView(p) {
     const c = p.ck;
     if (!c || !Array.isArray(c.items))
-        return `<details class="card ckd"${S.ckOpen ? ' open' : ''}><summary><b>个人复诊准备清单</b></summary><p class="sub">出门前对照勾选，避免忘带东西。选一个模板开始，之后可以自己增删。</p><div class="row">${Object.keys(CKT).map(k => `<button class="ghost" data-act="ckstart" data-t="${k}">${CKT[k][0]}</button>`).join('')}</div></details>`;
+        return `<details class="card ckd"${S.ckOpen ? ' open' : ''}><summary><b>个人复诊准备清单</b></summary><p class="sub">选择模板建立携带资料清单，支持增删。</p><div class="row">${Object.keys(CKT).map(k => `<button class="ghost" data-act="ckstart" data-t="${k}">${CKT[k][0]}</button>`).join('')}</div></details>`;
     const n = c.items.filter(x => x.done).length;
     return `<details class="card ckd"${S.ckOpen ? ' open' : ''}><summary><b>个人复诊准备清单 · ${esc((CKT[c.type] || ['自定义'])[0])}（${n}/${c.items.length}）</b></summary>${c.items.map((x, i) => `<div class="ckr${x.done ? ' done' : ''}"><label><input type="checkbox" data-act="cktog" data-i="${i}" ${x.done ? 'checked' : ''}><span>${esc(x.t)}</span></label><button class="ghost" data-act="ckdel" data-i="${i}" aria-label="删除 ${esc(x.t)}">删除</button></div>`).join('')}<div class="row" style="margin-top:12px"><input id="ck_new" placeholder="添加一项，如 雨伞" maxlength="40"><button class="ghost" data-act="ckadd" style="flex:none">添加</button></div><div class="bar"><button class="ghost" data-act="ckclr">清空勾选</button><span>${Object.keys(CKT).map(k => `<button class="ghost" data-act="ckstart" data-t="${k}">换成${CKT[k][0]}</button>`).join(' ')}</span></div></details>`;
 }
 function pzView(p) {
     const z = p.pz || {}, v = k => esc(z[k] || '');
-    return `<details class="card pzd"${S.pzOpen ? ' open' : ''}><summary><b>陪诊协作包</b>${pzText(p) ? '（已填写）' : ''}</summary><p class="sub">先在本机整理，再由你确认后复制或分享给指定陪诊人；不会自动提交给任何平台或个人。</p>
-<label>陪诊人称呼（可不填）</label><input data-pz="who" maxlength="60" value="${v('who')}" placeholder="如：妈妈、张阿姨、陪诊员小李">
-<label>需要陪诊的时间</label><div class="row"><input type="date" data-pz="date" value="${v('date')}" aria-label="日期"><input type="time" data-pz="time" value="${v('time')}" aria-label="时间"></div>
-<label>就诊地点</label><input data-pz="place" maxlength="100" value="${v('place')}" placeholder="医院、科室、在哪里碰面">
-<label>病情情况</label><textarea data-pz="cond" maxlength="1000" placeholder="简要写，如：术后复查，行走慢，需要轮椅">${v('cond')}</textarea>
-<label>陪诊需求</label><textarea data-pz="need" maxlength="1000" placeholder="如：接送、取号挂号、陪同检查、取药、记录医生的话">${v('need')}</textarea>
-<p class="sub" style="margin-top:8px">请不要写身份证号、银行卡等敏感信息。</p>
+    return `<details class="card pzd"${S.pzOpen ? ' open' : ''}><summary><b>陪诊协作包</b>${pzText(p) ? ' · 已填写' : ''}</summary><p class="sub">本机整理并手动分享给陪诊人；请勿填写身份证号、银行卡等敏感信息。</p>
+<label>陪诊人称呼（可选）</label><input data-pz="who" maxlength="60" value="${v('who')}" placeholder="如：妈妈、张阿姨、陪诊员小李">
+<label>陪诊时间</label><div class="row"><input type="date" data-pz="date" value="${v('date')}" aria-label="日期"><input type="time" data-pz="time" value="${v('time')}" aria-label="时间"></div>
+<label>就诊地点</label><input data-pz="place" maxlength="100" value="${v('place')}" placeholder="医院、科室、碰面地点">
+<label>病情情况</label><textarea data-pz="cond" maxlength="1000" placeholder="如：术后复查，行走慢，需要轮椅">${v('cond')}</textarea>
+<label>陪诊需求</label><textarea data-pz="need" maxlength="1000" placeholder="如：接送、取号、陪同检查、记录医嘱">${v('need')}</textarea>
 <div class="bar"><button class="ghost" data-act="pzclr">清空</button><button class="btn" data-act="pzout">导出文字</button></div></details>`;
 }
 function pzText(p) {
@@ -3037,10 +3034,10 @@ function aiView(p) {
     const quick = ['帮我整理这份档案', '复诊要带什么', '看看这些指标', '帮我写想问医生的问题'];
     return `<div class="card ai">
 <div class="aihd"><span class="aibadge">AI</span><b>智能助手</b><button class="ghost ai-clear" data-act="aiclear">清空</button><span class="sub">当前档案：${esc(who)}</span></div>
-<p class="sub">只整理你自己记录的资料，不看病、不替代医生；紧急情况请拨 120。点“发送”后，问题会发送到助手服务处理，请勿填写身份证号、手机号等敏感信息。这里的对话只在本次打开期间保留。</p>
+<p class="sub">仅整理资料与复诊准备，不替代医生（急症请拨 120 · 请勿输入证件/手机号）。</p>
 <div class="aich" id="aich">${c.length ? blooms : '<div class="aib a">你好，我可以帮你整理档案、解释指标、准备复诊问题。你想问什么？</div>'}${S.chatBusy ? '<div class="aib a aibwait">正在思考…</div>' : ''}</div>
 <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px">${quick.map(q => `<button class="chip" data-act="aiquick" data-v="${esc(q)}">${esc(q)}</button>`).join('')}</div>
-<div class="composer"><label for="aiin">输入你想问的（请勿填写身份证号、手机号等敏感信息）</label>
+<div class="composer"><label for="aiin">提问内容</label>
 <textarea id="aiin" placeholder="例如：帮我把最近的化验结果整理成一段话，复诊时给医生看"${S.chatBusy ? ' disabled' : ''}></textarea>
 <div class="bar"><button class="ghost" data-act="aivoice"${S.chatBusy ? ' disabled' : ''} aria-label="语音输入"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:4px"><path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"></path><path d="M5 10v1a7 7 0 0 0 14 0v-1"></path><line x1="12" y1="19" x2="12" y2="22"></line></svg>语音</button><button class="btn" data-act="aisend"${S.chatBusy ? ' disabled' : ''}>发送</button></div></div>
 </div>`;
@@ -3118,7 +3115,7 @@ function aiVoice() {
 function smView(p) { return ckView(p) + pzView(p) + smView0(p); }
 function smView0(p) {
     const s = smData(p);
-    return `<div class="seg">${[['0', '详细'], ['1', '一页精简']].map(r => `<button class="chip" aria-pressed="${(!!S.sbr) === (r[0] === '1')}" data-act="smbr" data-v="${r[0]}">${r[1]}</button>`).join('')}</div><div class="seg">${[['3m', '近3个月'], ['6m', '近半年'], ['all', '全部']].map(r => `<button class="chip" aria-pressed="${(S.sr || '3m') === r[0]}" data-act="sr" data-r="${r[0]}">${r[1]}</button>`).join('')}</div>${ccView(p)}<div class="card"><label style="margin-top:0">这次想问医生的问题（每行一个）</label><textarea data-k="ask" placeholder="如：&#10;下次复查什么时候做？&#10;这个药有哪些副作用需要注意？">${esc(p.data.ask || '')}</textarea></div><details class="card sm smd"${S.smClosed ? '' : ' open'}><summary><b>${esc(s.title)}</b></summary><p class="sub">${esc(s.meta)}</p>${s.sec.length ? s.sec.map(x => `<h3>${esc(x.h)}</h3><ul>${x.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>`).join('') : '<p class="sub">还没有可汇总的资料。先在「档案」「时间线」「指标趋势」里录入。</p>'}<p class="sub" style="font-size:14px;line-height:1.5">${esc(s.note)}</p></details><details class="card sm-check" open><summary><b>导出前核对</b></summary><p class="sub">逐项确认内容后，再复制、分享或导出。核对记录只保存在本机。</p>${[['date','日期和医院正确'],['med','药名和剂量正确'],['result','检查结果没有明显遗漏'],['order','医生交代事项已检查'],['ask','想问医生的问题已整理']].map(([k,t]) => `<label class="checkline"><input type="checkbox" data-act="smcheck" data-k="${k}" ${(p.data.smChecks || {})[k] ? 'checked' : ''}><span>${t}</span></label>`).join('')}<div class="bar"><button class="btn" data-act="smcopy">复制文字摘要</button> <button class="ghost" data-act="smshare">发给家人</button> <button class="ghost" data-act="smpdf">导出 PDF（含图片）</button> <button class="ghost" data-act="smconfirm">我已核对，可以导出</button></div></details><p class="sub" style="color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.5)">如果要把摘要粘贴到第三方 AI 应用，请先去掉姓名、身份证号等个人信息。</p>`;
+    return `<div class="seg" style="justify-content:space-between;gap:8px"><span style="display:flex;gap:6px;flex-wrap:wrap">${[['0', '详细'], ['1', '一页精简']].map(r => `<button class="chip" aria-pressed="${(!!S.sbr) === (r[0] === '1')}" data-act="smbr" data-v="${r[0]}">${r[1]}</button>`).join('')}</span><span style="display:flex;gap:6px;flex-wrap:wrap">${[['3m', '近3个月'], ['6m', '近半年'], ['all', '全部']].map(r => `<button class="chip" aria-pressed="${(S.sr || '3m') === r[0]}" data-act="sr" data-r="${r[0]}">${r[1]}</button>`).join('')}</span></div>${ccView(p)}<div class="card"><label style="margin-top:0">这次想问医生的问题（每行一个）</label><textarea data-k="ask" placeholder="如：&#10;下次复查什么时候做？&#10;这个药有哪些副作用需要注意？">${esc(p.data.ask || '')}</textarea></div><details class="card sm smd"${S.smClosed ? '' : ' open'}><summary><b>${esc(s.title)}</b></summary><p class="sub">${esc(s.meta)}</p>${s.sec.length ? s.sec.map(x => `<h3>${esc(x.h)}</h3><ul>${x.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>`).join('') : '<p class="sub">暂无汇总内容，请先在「档案」「时间线」或「指标」录入。</p>'}<p class="sub">${esc(s.note)}</p></details><details class="card sm-check" open><summary><b>导出前核对</b></summary><p class="sub">逐项确认后再导出；如需发至第三方应用，请先去掉敏感个人信息。</p>${[['date','日期和医院正确'],['med','药名和剂量正确'],['result','检查结果没有明显遗漏'],['order','医生交代事项已检查'],['ask','想问医生的问题已整理']].map(([k,t]) => `<label class="checkline"><input type="checkbox" data-act="smcheck" data-k="${k}" ${(p.data.smChecks || {})[k] ? 'checked' : ''}><span>${t}</span></label>`).join('')}<div class="bar"><button class="btn" data-act="smcopy">复制文字摘要</button> <button class="ghost" data-act="smshare">发给家人</button> <button class="ghost" data-act="smpdf">导出 PDF（含图片）</button> <button class="ghost" data-act="smconfirm">我已核对，可以导出</button></div></details>`;
 }
 const ptRow = (m, x) => S.mxe === m.id + '|' + x.id ? `<div class="item"><div class="row"><input id="pe_d" type="date" value="${esc(x.date)}" aria-label="日期"><input id="pe_v" type="number" step="any" inputmode="decimal" value="${x.v}" aria-label="数值"></div><input id="pe_n" placeholder="备注（可不填）" value="${esc(x.note || '')}" style="margin-top:8px"><div class="row" style="margin-top:8px"><input id="pe_rl" type="number" step="any" inputmode="decimal" placeholder="化验单下限" value="${hasL(x) ? x.rl : ''}" aria-label="化验单参考下限"><input id="pe_rh" type="number" step="any" inputmode="decimal" placeholder="化验单上限" value="${hasL(x) ? x.rh : ''}" aria-label="化验单参考上限"></div><input id="pe_o" placeholder="检测机构（可不填）" value="${esc(x.org || '')}" style="margin-top:8px"><div class="bar"><button class="ghost" data-act="mxecancel" data-id="${m.id}">取消</button><button class="btn" data-act="mxesave" data-id="${m.id}" data-pd="${x.id}">保存</button></div></div>` : `<div class="item row2"><span>${esc(x.date)}${x.time ? ' ' + esc(x.time) : ''} · <b class="${inRP(m, x) ? '' : 'bad'}">${x.v}</b>${hasL(x) ? ' · 化验单参考 ' + (x.rl === '' ? '—' : x.rl) + '~' + (x.rh === '' ? '—' : x.rh) : ''}${x.org ? ' · ' + esc(x.org) : ''}${x.note ? ' · ' + esc(x.note) : ''}</span><span><button class="ghost" data-act="mxedit" data-id="${m.id}" data-pd="${x.id}">编辑</button> <button class="ghost" data-act="mxdel" data-id="${m.id}" data-pd="${x.id}">删除</button></span></div>`;
 const askModal = h => new Promise(res => { const o = document.createElement('div'); o.className = 'ov'; o.innerHTML = '<div class="mod">' + h + '<div class="bar"><button class="ghost" id="ao_n">取消</button><button class="btn" id="ao_y">确认恢复</button></div></div>'; document.body.appendChild(o); o.querySelector('#ao_n').onclick = () => { o.remove(); res(false); }; o.querySelector('#ao_y').onclick = () => { o.remove(); res(true); }; });
@@ -3172,7 +3169,7 @@ const more = (h, t) => `<details class="more"><summary>${t || '更多'}</summary
 function ordView(p) {
     const od = p.orders || [], t0 = today(), op = od.filter(o => !o.done).sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999')), dn = od.filter(o => o.done).sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || ''));
     const row = o => `<div class="item"><div class="tlh"><b>${esc(o.cat)}</b>${o.due ? `<span class="tag ${!o.done && o.due < t0 ? 'bad' : ''}">需在 ${esc(o.due)} 前完成</span>` : ''}</div><div class="tlt">${esc(o.text)}</div><div class="sub">记录于 ${esc(o.date)}${o.done ? ' · 已完成 ' + esc(o.doneAt || '') : ''}</div><div class="row"><button class="${o.done ? 'ghost' : 'btn'}" data-act="${o.done ? 'orundo' : 'ordone'}" data-id="${o.id}">${o.done ? '改回待办' : '标记已完成'}</button>${more((o.due && !o.done ? `<button class="ghost" data-act="tics" data-pid="${p.id}" data-id="${o.id}">下载日历提醒文件</button>` : '') + `<button class="ghost del" data-act="ordel" data-id="${o.id}">删除</button>`)}</div></div>`;
-    return `<div class="card hd"><h2>医生嘱咐与日程${op.length ? '（待办 ' + op.length + '）' : ''}</h2><p class="sub">医嘱按医生原话记录；体检、疫苗等日程按您自己的安排记录。只作备忘，不会推送提醒。</p>${op.map(row).join('') || '<p class="sub">暂无待办的医嘱。</p>'}<details><summary>添加医嘱</summary><label>类别</label><select id="oc">${OCAT.map(c => `<option>${c}</option>`).join('')}</select><label>内容（医嘱请照医生原话；体检、疫苗写您的安排）</label><textarea id="ot" placeholder="如：两周后复查血常规；10月体检；流感疫苗"></textarea><label>需要完成的日期（可不填）</label><input id="od" type="date"><div class="bar"><button class="btn" data-act="oradd">保存医嘱</button></div></details>${dn.length ? `<details><summary>已完成（${dn.length}）</summary>${dn.map(row).join('')}</details>` : ''}</div>`;
+    return `<div class="card hd"><h2>医生嘱咐与日程${op.length ? '（待办 ' + op.length + '）' : ''}</h2><p class="sub">按医嘱或个人日程记录（仅本机备忘）。</p>${op.map(row).join('') || '<p class="sub">暂无待办。</p>'}<details><summary>添加医嘱</summary><label>类别</label><select id="oc">${OCAT.map(c => `<option>${c}</option>`).join('')}</select><label>内容</label><textarea id="ot" placeholder="如：两周后复查血常规；10月体检；流感疫苗"></textarea><label>需要完成的日期（可不填）</label><input id="od" type="date"><div class="bar"><button class="btn" data-act="oradd">保存医嘱</button></div></details>${dn.length ? `<details><summary>已完成（${dn.length}）</summary>${dn.map(row).join('')}</details>` : ''}</div>`;
 }
 const UNDO_MS = 8000;
 let UNDO = null;
@@ -3254,11 +3251,11 @@ function weekCard() {
         if (parts.length) rows.push(`<div class="item"><div class="tlh"><b>${esc(label(p))}</b></div><div class="sub" style="font-size:16px">${parts.map(esc).join(' · ')}</div></div>`);
     });
     if (!rows.length) return '';
-    return `<details class="card wk"${S.wkOpen ? ' open' : ''}><summary><b>本周回顾</b>（近 7 天）</summary><p class="sub">只统计您自己记录的内容，不做判断。</p>${rows.join('')}</details>`;
+    return `<details class="card wk"${S.wkOpen ? ' open' : ''}><summary><b>本周回顾</b>（近 7 天）</summary>${rows.join('')}</details>`;
 }
 function visitFlowCard(p, nv) {
     if (!nv) return '';
-    if (daysTo(nv) > 14) return '<div class="card flow"><div class="tlh"><h2 style="margin:0">复诊准备</h2><span class="tag">还有 ' + daysTo(nv) + ' 天 · ' + esc(nv) + '</span></div><p class="sub">距复诊还有 ' + daysTo(nv) + ' 天。复诊前 14 天会在这里自动出现“复诊准备”的几步，到时回来看就行。</p></div>';
+    if (daysTo(nv) > 14) return '<div class="card flow"><div class="tlh"><h2 style="margin:0">复诊准备</h2><span class="tag">还有 ' + daysTo(nv) + ' 天 · ' + esc(nv) + '</span></div><p class="sub">复诊前 14 天将自动开启准备清单。</p></div>';
     const d = daysTo(nv), c = p.ck && Array.isArray(p.ck.items) ? p.ck : null;
     const ckDone = c ? c.items.filter(x => x.done).length : 0;
     const prepared = !!c;
@@ -3266,10 +3263,10 @@ function visitFlowCard(p, nv) {
     const calendarDone = p.data && p.data.visitCalendarAt === nv;
     const visitDone = p.data && p.data.visitDoneAt === nv;
     const day = d === 0 ? '今天' : d < 0 ? '已过期 ' + (-d) + ' 天' : d + ' 天后';
-    const status = visitDone ? '用户确认已完成' : summaryDone ? '等待复诊' : calendarDone ? '日历文件已下载' : prepared ? '准备中' : '已设置日期';
-    const step = (n, title, desc, done, action, label) => `<div class="flow-step${done ? ' flow-done' : ''}"><span class="flow-num">${done ? I_CHECK : n}</span><div class="flow-main"><b>${title}</b><small>${done ? '已完成本步骤' : desc}</small></div>${!done && action ? `<button class="${n === 4 ? 'ghost' : 'btn'}" data-act="${action}" data-pid="${p.id}">${label}</button>` : ''}</div>`;
-    const follow = visitDone ? `<details class="pv"${(p.data.visitFollowupText || p.data.visitFollowupDate) ? ' open' : ''}><summary><b>复诊后补记</b><small>可选 · 填下一次复诊日期会自动建立下一轮准备</small></summary><div class="pv-body"><label for="vf_text">医生新交代的内容</label><textarea id="vf_text" placeholder="如：两周后复查血常规；继续按医生交代用药">${esc(p.data.visitFollowupText || '')}</textarea><label for="vf_date">下一次复诊日期（可不填）</label><div class="row"><input id="vf_date" type="date" value="${esc(p.data.visitFollowupDate || '')}" aria-label="下一次复诊日期"><button class="btn" data-act="vfollowup" data-pid="${p.id}">保存记录</button></div><p class="sub">复诊日期当天或之后保存才会计入整理打卡。</p><button class="ghost" data-act="vfollowup" data-pid="${p.id}" data-skip="1">没有新增内容，仅结束本次（不打卡）</button></div></details>` : '';
-    return `<div class="card flow"><div class="tlh"><h2 style="margin:0">${visitDone ? '复诊完成，补记下一步' : '复诊准备'}</h2><span class="tag ${d < 0 ? 'bad' : ''}">${esc(status)} · ${day} · ${esc(nv)}</span></div><p class="sub">${esc(label(p))} · 只按你填写的日期提醒，不是预约，也不判断病情。</p>${step(1, '准备个人复诊清单', prepared ? '清单已建立，当前勾选 ' + ckDone + '/' + c.items.length + ' 项' : '选择“复查”模板，系统会建立一份可编辑清单。', prepared, 'vprepare', prepared ? '查看清单' : '去准备')}${step(2, '准备日历提醒文件', calendarDone ? '文件已下载；是否导入系统日历需由你确认。' : '下载文件后，请在系统日历中打开并确认导入。', calendarDone, 'vcalendar', '下载文件')}${step(3, '核对复诊摘要', summaryDone ? '摘要已标记为本次复诊材料。' : '打开摘要，核对范围、未完成事项和想问医生的问题。', summaryDone, 'vsummary', '去核对')}${step(4, '确认本次复诊完成', visitDone ? '你已确认完成；不代表医院系统已完成记录。' : '看完医生后由你确认；不代表医院系统已完成记录。', visitDone, 'vdone', '我已自行确认看完')}${(!visitDone && jnyList().length) ? `<div class="row" style="margin-top:10px"><button class="ghost" data-act="jgo">去做医院就诊流程（可获得整理打卡）</button></div>` : ''}${follow}</div>`;
+    const status = visitDone ? '已完成' : summaryDone ? '等待复诊' : calendarDone ? '日历已下载' : prepared ? '准备中' : '待准备';
+    const step = (n, title, desc, done, action, label) => `<div class="flow-step${done ? ' flow-done' : ''}"><span class="flow-num">${done ? I_CHECK : n}</span><div class="flow-main"><b>${title}</b><small>${desc}</small></div>${!done && action ? `<button class="${n === 4 ? 'ghost' : 'btn'}" data-act="${action}" data-pid="${p.id}">${label}</button>` : ''}</div>`;
+    const follow = visitDone ? `<details class="pv"${(p.data.visitFollowupText || p.data.visitFollowupDate) ? ' open' : ''}><summary><b>复诊后补记</b><small>可选 · 填下次日期自动建下一轮</small></summary><div class="pv-body"><label for="vf_text">医生新交代</label><textarea id="vf_text" placeholder="如：两周后复查血常规；继续按医嘱用药">${esc(p.data.visitFollowupText || '')}</textarea><label for="vf_date">下次复诊日期（可选）</label><div class="row"><input id="vf_date" type="date" value="${esc(p.data.visitFollowupDate || '')}" aria-label="下一次复诊日期"><button class="btn" data-act="vfollowup" data-pid="${p.id}">保存记录</button></div><button class="ghost" data-act="vfollowup" data-pid="${p.id}" data-skip="1">无新增内容，结束本次</button></div></details>` : '';
+    return `<div class="card flow"><div class="tlh"><h2 style="margin:0">${visitDone ? '复诊完成 · 补记下一步' : '复诊准备'}</h2><span class="tag ${d < 0 ? 'bad' : ''}">${esc(status)} · ${day} · ${esc(nv)}</span></div><p class="sub">${esc(label(p))} · 个人备忘（非医院预约）</p>${step(1, '准备携带清单', prepared ? '已勾选 ' + ckDone + '/' + c.items.length + ' 项' : '建立可编辑的复查材料清单', prepared, 'vprepare', prepared ? '查看清单' : '去准备')}${step(2, '导入日历提醒', calendarDone ? '日历文件已下载' : '下载 .ics 文件导入系统日历', calendarDone, 'vcalendar', '下载文件')}${step(3, '核对复诊摘要', summaryDone ? '摘要已核对' : '核对近期记录、用药与提问', summaryDone, 'vsummary', '去核对')}${step(4, '确认复诊完成', visitDone ? '已手动确认完成' : '就诊结束后手动确认', visitDone, 'vdone', '确认已完成')}${(!visitDone && jnyList().length) ? `<div class="row" style="margin-top:10px"><button class="ghost" data-act="jgo">去做医院就诊流程（可获得整理打卡）</button></div>` : ''}${follow}</div>`;
 }
 function todayItems(all) {
     const out = [], sz = snzGet(), t0 = today();
@@ -3315,9 +3312,9 @@ function todayCard() {
     const flow = primary ? visitFlowCard(primary.p, primary.nv) + jnyHint(primary) : '';
     const others = otherVisitList(primary);
     if (!L.length && flow) return flow + others;
-    if (!L.length) return S.profiles.length ? flow + others + `<div class="card today"><b>今天没有其他待处理事项</b><p class="sub">复诊任务会单独显示在上方；这里的其他事项只根据你明确填写的医嘱和当前用药生成。</p></div>` : '';
+    if (!L.length) return S.profiles.length ? flow + others : '';
     const tdOpen = !flow || S.tdOpen || L.some(x => x.bad);
-    return flow + others + `<details class="card hd today td"${tdOpen ? ' open' : ''}><summary><b>今天要处理（${L.length}）</b></summary><p class="sub">只根据您自己记录的内容整理，不是医疗建议。</p><p class="action-note">完成记录后会保留短暂的“撤销”入口；页面关闭后不会主动推送。想在这里打卡服药，请先在档案的“我的药”里添加。</p>${L.map(i => `<div class="item"><div class="tlh"><b>${esc(i.who || '提醒')}</b><span class="tag ${i.bad ? 'bad' : ''}">${esc(i.tag)}</span></div><div class="tlt">${esc(i.text)}</div><div class="row">${i.btns}</div></div>`).join('')}<details><summary>说明</summary><p class="sub">页面关闭后不会主动推送。想让手机到点响铃，请下载日历提醒文件，然后在系统日历中打开并确认导入；本页面不会直接替你设置手机提醒。</p></details></details>`;
+    return flow + others + `<details class="card hd today td"${tdOpen ? ' open' : ''}><summary><b>今天要处理（${L.length}）</b></summary>${L.map(i => `<div class="item"><div class="tlh"><b>${esc(i.who || '提醒')}</b><span class="tag ${i.bad ? 'bad' : ''}">${esc(i.tag)}</span></div><div class="tlt">${esc(i.text)}</div><div class="row">${i.btns}</div></div>`).join('')}</details>`;
 }
 const icsEsc = x => String(x || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
 function icsFor(p, o) {
@@ -3329,26 +3326,26 @@ function icsFor(p, o) {
     return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//jiuyiban//CN', 'BEGIN:VEVENT', 'UID:' + o.id + '@jiuyiban', 'DTSTAMP:' + st, 'DTSTART;VALUE=DATE:' + ymd(o.due), 'DTEND;VALUE=DATE:' + n2, 'SUMMARY:' + icsEsc((isSched(o.cat) ? '日程：' : '医嘱到期：') + txt), 'DESCRIPTION:' + icsEsc((isSched(o.cat) ? '本人记录的日程，仅作备忘。' : '按医生原话记录，仅作备忘。') + label(p)), ...al('-PT15H', '明天到期：' + txt), ...al('PT9H', '今天到期：' + txt), 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
 }
 
-const homeDemo = () => `<details class="home-more"><summary>试用数据（可随时删除）</summary><div class="row" style="justify-content:center;margin-top:8px"><button class="ghost" data-act="demo">载入试用数据</button>${HP ? '' : '<button class="ghost" data-act="prevhosp">体验医院服务</button>'}</div></details>`;
+const homeDemo = () => `<details class="home-more"><summary>试用数据（可随时删除）</summary><div class="row" style="justify-content:center;margin-top:8px"><button class="ghost" data-act="demo">载入试用数据</button></div></details>`;
 const serviceMaterialText = value => Array.isArray(value) ? value.filter(Boolean).join('、') : String(value || '');
 function serviceBody(x) {
-    const materials = serviceMaterialText(x.materials), hasSchedule = !!(x.department || x.clinic_hours);
-    return catalogImageHtml(x.img, x.t) + '<b>' + esc(x.t) + '</b>' + (x.tag ? ' <small class="sub">' + esc(x.tag) + '</small>' : '')
-        + (x.d && !hasSchedule ? '<div class="sub">' + esc(x.d) + '</div>' : '')
-        + (x.department ? '<div class="sub">科室：' + esc(x.department) + '</div>' : '')
-        + (x.clinic_hours ? '<div class="sub">服务时间：' + esc(x.clinic_hours) + '</div>' : '')
-        + (materials ? '<div class="sub">所需材料：' + esc(materials) + '</div>' : '')
-        + (x.booking_channel ? '<div class="sub">办理 / 预约渠道：' + esc(x.booking_channel) + '</div>' : '')
-        + '<div class="sub">价格：' + esc(x.price || '价格口径待确认') + '</div>';
+    const materials = serviceMaterialText(x.materials);
+    const meta = [x.department, x.clinic_hours, x.booking_channel].filter(Boolean).join(' · ');
+    const badge = [x.tag, x.price || '价格待确认'].filter(Boolean).join(' · ');
+    return catalogImageHtml(x.img, x.t)
+        + '<div class="tlh" style="margin-bottom:2px"><b>' + esc(x.t) + '</b><span class="sub" style="margin:0">' + esc(badge) + '</span></div>'
+        + (x.d && !meta ? '<div class="sub">' + esc(x.d) + '</div>' : '')
+        + (meta ? '<div class="sub">' + esc(meta) + '</div>' : '')
+        + (materials ? '<div class="sub">材料：' + esc(materials) + '</div>' : '');
 }
 function benefitCard() {
     const rows = HP && Array.isArray(HP.benefits) ? HP.benefits.filter(x => x && x.t) : [];
     if (!rows.length) return '';
-    return '<details class="card hosp-benefits" open><summary style="cursor:pointer"><div><b>惠民服务</b><div class="sub" style="margin:2px 0 0">' + rows.length + ' 项 · 由医院当前配置提供</div></div></summary><p class="sub">只做服务资料整理，不涉及付款、诊断或用药推荐，具体以医院现场说明为准。</p>' + rows.map(x => '<div class="item">' + serviceBody(x) + '</div>').join('') + '</details>';
+    return '<details class="card hosp-benefits" open><summary style="cursor:pointer"><div><b>惠民服务</b><div class="sub" style="margin:2px 0 0">' + rows.length + ' 项 · 具体以医院现场为准</div></div></summary>' + rows.map(x => '<div class="item">' + serviceBody(x) + '</div>').join('') + '</details>';
 }
-function hospitalZone() {
+function hospitalZone(showHeading = true) {
     const z = hospCard() + benefitCard() + jnyCard() + actCard();
-    return z ? (HP ? '<h2 class="gt">医院服务与惠民活动</h2>' : '') + z : '';
+    return z ? (showHeading && HP ? '<h2 class="gt">医院服务与惠民活动</h2>' : '') + z : '';
 }
 function archiveSection() {
     const cards = S.profiles.map(p => { const n = (p.tl || []).length, od = (p.orders || []).filter(o => !o.done).length, last = (p.tl || []).map(r => r.date).sort().pop(); return `<button class="opt" style="--c:${COL[p.disease]}" data-act="pick" data-id="${p.id}"><b>${esc(label(p))}</b><small>${n} 条记录${od ? ' · 待办 ' + od : ''}${last ? ' · ' + esc(last.slice(5)) : ''}</small></button>`; }).join('');
@@ -3367,42 +3364,34 @@ function hGreeting(cp) {
     let uname = ''; try { uname = localStorage.getItem('companion.auth.user') || ''; } catch (e) { }
     const nm = cp && niceMember(cp.member || '') ? niceMember(cp.member) : '';
     const who = nm || uname || '朋友';
-    const L = todayItems().filter(x => x.pid === cp.id), nv = nextVisit(cp), d = nv ? daysTo(nv) : null;
-    let st = nv ? (d === 0 ? '今天' : d === 1 ? '明天' : d > 1 ? '还有 ' + d + ' 天' : '复诊已过 ' + (-d) + ' 天') + ' · ' + dn(cp) : '还没有安排下次复诊';
-    if (L.length) st += ' · 今天 ' + L.length + ' 项待处理';
+    const L = todayItems().filter(x => x.pid === cp.id);
+    const st = [dn(cp), cp.data && cp.data.hosp, L.length ? '今日 ' + L.length + ' 项待办' : '今日无待办'].filter(Boolean).join(' · ');
     const chips = S.profiles.length > 1 ? `<div class="pchips">${S.profiles.map(q => `<button class="pchip" aria-pressed="${q.id === cp.id}" data-act="psel" data-id="${q.id}">${esc(niceMember(q.member))}</button>`).join('')}</div>` : '';
     return `<header class="hello"><div><p class="hello-hi">${hgreet()}，${esc(maskAccount(uname) || '朋友')}</p>${nm ? `<h1>${esc(nm)}</h1>` : ''}<p class="hello-sub">${esc(st)}</p></div><span class="hello-ava" aria-hidden="true">${esc(who.slice(0, 1))}</span></header>` + chips;
 }
 function hNext(cp) {
     const nv = nextVisit(cp), fv = flowVisit(cp), sel = nv || fv;
     if (!sel)
-        return `<article class="card nstep"><div class="nstep-top"><span class="kicker">下一步</span></div><h2>安排下次复诊</h2><p class="nstep-sub">填一个日期，复诊前会提醒你准备材料。只作个人备忘，不是预约。</p><div class="nstep-acts"><button class="btn" data-act="tab" data-t="info">填写复诊日期</button></div></article>`;
+        return `<article class="card nstep"><div class="nstep-top"><span class="kicker">下一步</span></div><h2>安排下次复诊</h2><p class="nstep-sub">设定复诊日期后，届时自动开启准备清单（仅本机备忘）。</p><div class="nstep-acts"><button class="btn" data-act="tab" data-t="info">填写复诊日期</button></div></article>`;
     const d = daysTo(sel), done = cp.data && cp.data.visitDoneAt === sel;
     const ck = cp.ck && Array.isArray(cp.ck.items) ? cp.ck.items : null, ckDone = ck ? ck.filter(x => x.done).length : 0;
-    const title = done ? '复诊已完成，补记下一步' : d < 0 ? '补记这次复诊' : d === 0 ? '今天复诊' : '复诊准备';
+    const title = done ? '复诊已完成 · 补记下一步' : d < 0 ? '补记这次复诊' : d === 0 ? '今天复诊' : '复诊准备';
     const when = d === 0 ? '今天' : d === 1 ? '明天' : d > 0 ? d + ' 天后' : '已过 ' + (-d) + ' 天';
     let acts = '';
     if (done) acts = `<button class="btn" data-act="tab" data-t="info">去补记</button>`;
     else if (d < 0) acts = `<button class="btn" data-act="tab" data-t="tl">补记这次就诊</button><button class="ghost" data-act="vdone" data-pid="${cp.id}">我已看完</button>`;
     else acts = `<button class="btn" data-act="vprepare" data-pid="${cp.id}">${ck ? '查看准备清单' : '开始准备'}</button><button class="ghost" data-act="vsummary" data-pid="${cp.id}">复诊摘要</button>`;
     const prep = (!done && d >= 0) ? `<div class="prep"><span>准备清单 ${ck ? ckDone + '/' + ck.length : '未建立'}</span><i><b style="width:${ck && ck.length ? Math.round(ckDone / ck.length * 100) : 0}%"></b></i></div>` : '';
-    return `<article class="card nstep"><div class="nstep-top"><span class="kicker">下一步</span><span class="nstep-when">${esc(when)} · ${esc(hdate(sel))} ${esc(hwday(sel))}</span></div><h2>${esc(title)}</h2><p class="nstep-sub">${esc(dn(cp))}${cp.data.hosp ? ' · ' + esc(cp.data.hosp) : ''} · 只按你填的日期提醒</p>${prep}<div class="nstep-acts">${acts}</div></article>`;
+    return `<article class="card nstep"><div class="nstep-top"><span class="kicker">下一步</span><span class="nstep-when">${esc(when)} · ${esc(hdate(sel))} ${esc(hwday(sel))}</span></div><h2>${esc(title)}</h2>${cp.data.hosp ? `<p class="nstep-sub">${esc(cp.data.hosp)} · 个人复诊提醒</p>` : ''}${prep}<div class="nstep-acts">${acts}</div></article>`;
 }
 function hToday(cp) {
     const ALL = todayItems(true), L = ALL.slice(0, 6);
     const rows = L.map(i => `<div class="hrow"><div class="hrow-m"><b>${esc(i.who ? i.who + ' · ' : '')}${esc(i.text)}</b><small>${esc(i.tag)}</small></div><div class="hrow-a">${i.btns}</div></div>`).join('');
-    const more = [];
     const ask = String((cp.data || {}).ask || '').split('\n').filter(x => x.trim()).length;
-    const imgs = (cp.tl || []).reduce((n, r) => n + ((r.imgs || []).length), 0);
-    const ck = cp.ck && Array.isArray(cp.ck.items) ? cp.ck.items : null, ckLeft = ck ? ck.filter(x => !x.done).length : 0;
-    const nv0 = nextVisit(cp);
-    if (ckLeft && nv0 && daysTo(nv0) <= 14) more.push(`<button class="hlink" data-act="vprepare" data-pid="${cp.id}"><span>准备清单还有 ${ckLeft} 项未勾选</span><span>去准备${I_RIGHT}</span></button>`);
-    if (ask) more.push(`<button class="hlink" data-act="tab" data-t="sm"><span>有 ${ask} 个想问医生的问题</span><span>查看${I_RIGHT}</span></button>`);
-    if (imgs) more.push(`<button class="hlink" data-act="tab" data-t="tl"><span>已保存 ${imgs} 张检查报告图片</span><span>查看${I_RIGHT}</span></button>`);
-    const over = ALL.length - L.length;
-    if (!rows && !more.length && !over) return `<section class="card htoday-empty"><b>今天没有到期的用药或医嘱</b><p class="sub">有新的情况，随时记录到时间线。</p></section>`;
-    const moreHtml = more.slice(0, 3).join('') + (over > 0 ? `<button class="hlink" data-act="tab" data-t="info"><span>另有 ${over} 项待办未展开</span><span>去档案查看${I_RIGHT}</span></button>` : '');
-    return `<section class="card htoday">${rows ? `<div class="sech"><b>全家今天</b><span>${ALL.length} 项</span></div>${rows}` : ''}${moreHtml}</section>`;
+    const moreHtml = (ask ? `<button class="hlink" data-act="tab" data-t="sm"><span>有 ${ask} 个想问医生的问题</span><span>查看${I_RIGHT}</span></button>` : '')
+        + (ALL.length > L.length ? `<button class="hlink" data-act="tab" data-t="info"><span>另有 ${ALL.length - L.length} 项待办未展开</span><span>查看${I_RIGHT}</span></button>` : '');
+    if (!rows && !moreHtml) return '';
+    return `<section class="card htoday">${rows ? `<div class="sech"><b>今日待办</b><span>${ALL.length} 项</span></div>${rows}` : ''}${moreHtml}</section>`;
 }
 function hQuick(cp) {
     const tlN = (cp.tl || []).length, imgN = (cp.tl || []).reduce((n, r) => n + ((r.imgs || []).length), 0), medN = (cp.meds || []).filter(m => !m.stopped).length, mxN = (cp.mx || []).filter(m => (m.pts || []).length).length;
@@ -3417,19 +3406,20 @@ function hQuick(cp) {
 const hAI = () => `<button class="airow" data-care="open"><span class="airo">AI</span><span class="airt"><b>AI 陪诊助手</b><small>整理资料 · 复诊准备 · 沟通问题</small></span><span class="airc">${I_RIGHT}</span></button>`;
 function hOverview(cp) {
     const ms = (cp.mx || []).map(m => ({ m, pt: hlastPt(m) })).filter(x => x.pt).slice(0, 2);
-    const body = ms.length ? `<div class="ovrow">${ms.map(({ m, pt }) => { const v = +String(pt.v).match(/^-?\d+(\.\d+)?$/)?.[0], bad = v !== undefined && !isNaN(v) && ((m.lo !== '' && m.lo != null && v < m.lo) || (m.hi !== '' && m.hi != null && v > m.hi)); return `<div class="omet"><span>${esc(m.name)}</span><b>${esc(pt.v)}<small>${esc(m.unit || '')}</small></b><em>${esc(String(pt.date || '').slice(5))}${bad ? ' ▲' : ''}</em></div>`; }).join('')}</div>` : `<p class="hblank">还没有记录指标。复诊前记下血压、血糖或化验数值，沟通会更清楚。</p>`;
-    return `<section class="card hcard"><div class="sech"><b>健康概览</b><button class="hmore-btn" data-act="tab" data-t="mx">指标趋势${I_RIGHT}</button></div>${body}</section>`;
+    if (!ms.length) return '';
+    const body = `<div class="ovrow">${ms.map(({ m, pt }) => { const v = +String(pt.v).match(/^-?\d+(\.\d+)?$/)?.[0], bad = v !== undefined && !isNaN(v) && ((m.lo !== '' && m.lo != null && v < m.lo) || (m.hi !== '' && m.hi != null && v > m.hi)); return `<div class="omet"><span>${esc(m.name)}</span><b>${esc(pt.v)}<small>${esc(m.unit || '')}</small></b><em>${esc(String(pt.date || '').slice(5))}${bad ? ' ▲' : ''}</em></div>`; }).join('')}</div>`;
+    return `<section class="card hcard"><div class="sech"><b>健康概览</b><button class="hmore-btn" data-act="tab" data-t="mx">全部指标${I_RIGHT}</button></div>${body}</section>`;
 }
 function hHistory(cp) {
     const all = (cp.tl || []).slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 2);
-    if (!all.length) return `<section class="card hcard"><div class="sech"><b>最近记录</b></div><p class="hblank">还没有记录。点上方“记录就诊”开始。</p></section>`;
+    if (!all.length) return '';
     return `<section class="card hcard"><div class="sech"><b>最近记录</b><button class="hmore-btn" data-act="tab" data-t="tl">全部${I_RIGHT}</button></div>${all.map(r => `<button class="hrec" data-act="tab" data-t="tl"><span class="hrec-d">${esc(String(r.date).slice(5))}</span><span class="hrec-t"><b>${esc(r.kind || '记录')}</b><small>${esc(String(r.text || r.hosp || '').slice(0, 46))}${(r.imgs || []).length ? ' · ' + r.imgs.length + ' 张图' : ''}</small></span></button>`).join('')}</section>`;
 }
 function hMore() {
-    const hz = hospitalZone();
+    const hz = hospitalZone(false);
     return (hz ? `<details class="hfold"><summary><b>医院服务与惠民活动</b></summary>${hz}</details>` : '') + `<details class="hfold"><summary><b>档案与更多工具</b></summary>${archiveSection()}${weekCard()}${homeDemo()}</details>` + hubData();
 }
-const homeView = () => { const cp = cur() || S.profiles[0]; return hGreeting(cp) + hNext(cp) + hToday(cp) + hQuick(cp) + hAI() + hOverview(cp) + hHistory(cp) + hMore() + posCard(); };
+const homeView = () => { const cp = cur() || S.profiles[0]; return hGreeting(cp) + hNext(cp) + hToday(cp) + hQuick(cp) + hAI() + hOverview(cp) + hHistory(cp) + hMore(); };
 function bkToast() { if (A.bk && Date.now() - new Date(A.bk).getTime() < 7 * 864e5)
     return; const t = document.createElement('div'); t.className = 'toast'; t.innerHTML = '已保存到本机（未加密，也不等于已备份） <button>去备份</button>'; document.body.appendChild(t); const x = setTimeout(() => t.remove(), 5000); t.querySelector('button').onclick = () => { clearTimeout(x); t.remove(); S.view = 'bk'; view(); scrollTo(0, 0); }; }
 function inAppModal() {
@@ -3518,7 +3508,7 @@ const medCnt = (p, m) => (p.tl || []).filter(r => r.kind === '用药' && r.date 
 function medsView(p) {
     const L = p.meds || [], A_ = L.filter(m => !m.stopped), Z_ = L.filter(m => m.stopped);
     const row = m => `<div class="item"${m.stopped ? ' style="opacity:.65"' : ''}><div class="tlh"><b>${esc(m.name)}</b>${m.stopped ? '<span class="tag">已停用</span>' : ''}</div><div class="sub">${esc(medTxt(m).replace(' · 已停用', ''))}</div><div class="row">${m.stopped ? '' : `<button class="ghost" data-act="mddose" data-id="${m.id}">调整剂量</button>`}<button class="ghost" data-act="mdstop" data-id="${m.id}">${m.stopped ? '恢复使用' : '标记停用'}</button><button class="ghost del" data-act="mddel" data-id="${m.id}">删除</button></div></div>`;
-    return `<details class="fl" data-fk="meds"${(S.lo || {}).meds ? ' open' : ''}><summary><b>我的药</b>（${L.length ? A_.length + ' 种在用' + (Z_.length ? '，' + Z_.length + ' 种已停' : '') : '还没添加，先加常吃的药'}）</summary><p class="sub">照医生的处方填写药名、剂量和用法。只有选“每天”的药，首页才会提示今天还差几次；每周、隔天、需要时吃的药，只记录、不提醒。只记录，不提供用药建议。</p>${A_.map(row).join('')}${Z_.length ? `<details class="more"><summary>已停用的药（${Z_.length}）</summary>${Z_.map(row).join('')}</details>` : ''}<label>药名</label><input id="mdn" maxlength="60" placeholder="如 氨氯地平"><label>剂量（照处方写）</label><input id="mdd" maxlength="40" placeholder="如 5 mg / 1 片"><label>用法</label><select id="mdf">${Object.keys(MFREQ).map(k => `<option value="${k}">${MFREQ[k]}</option>`).join('')}</select><label>如果选“每天”，一天几次</label><select id="mdp">${[1, 2, 3, 4].map(n => `<option value="${n}">每天 ${n} 次</option>`).join('')}</select><label>开始日期（可不填）</label><input id="mds" type="date"><label>备注（可不填）</label><input id="mdt" maxlength="60" placeholder="如 吃14天停7天；饭后服"><div class="bar"><button class="btn" data-act="mdadd">添加这种药</button></div></details>`;
+    return `<details class="fl" data-fk="meds"${(S.lo || {}).meds ? ' open' : ''}><summary><b>我的药</b>（${L.length ? A_.length + ' 种在用' + (Z_.length ? ' · ' + Z_.length + ' 种已停' : '') : '未添加'}）</summary><p class="sub">按处方填写；仅“每天”用药会在首页提示打卡。</p>${A_.map(row).join('')}${Z_.length ? `<details class="more"><summary>已停用的药（${Z_.length}）</summary>${Z_.map(row).join('')}</details>` : ''}<label>药名</label><input id="mdn" maxlength="60" placeholder="如 氨氯地平"><label>剂量（照处方写）</label><input id="mdd" maxlength="40" placeholder="如 5 mg / 1 片"><label>用法</label><select id="mdf">${Object.keys(MFREQ).map(k => `<option value="${k}">${MFREQ[k]}</option>`).join('')}</select><label>如果选“每天”，一天几次</label><select id="mdp">${[1, 2, 3, 4].map(n => `<option value="${n}">每天 ${n} 次</option>`).join('')}</select><label>开始日期（可不填）</label><input id="mds" type="date"><label>备注（可不填）</label><input id="mdt" maxlength="60" placeholder="如 吃14天停7天；饭后服"><div class="bar"><button class="btn" data-act="mdadd">添加这种药</button></div></details>`;
 }
 function medsToday(p) {
     const L = (p.meds || []).filter(m => !m.stopped);
@@ -3611,7 +3601,11 @@ function chart(m, pts) {
 function mCard(m) {
     const days = S.range === 'week' ? 7 : S.range === 'month' ? 30 : 1e5, lim = Date.now() - days * 864e5;
     const all = m.pts.slice().sort((a, b) => a.date.localeCompare(b.date)), pts = all.filter(x => new Date(x.date).getTime() >= lim), last = all[all.length - 1];
-    return `<div class="card"><div class="tlh"><h2 style="margin:0">${esc(m.name)}</h2>${last ? `<span class="val ${inRP(m, last) ? '' : 'bad'}">${last.v} <small>${esc(m.unit)}</small></span>` : ''}</div><div class="sub">${m.lo === '' && m.hi === '' ? '未设置范围，不会标红。可在下方填写医生给你的目标' : (m.my ? (SRC[m.rsrc || 'me'] || SRC.me) : m.src === 't' ? '来自档案里的目标' : '通用参考值（因人而异，不是你的诊断或医生定的目标）') + ' ' + (m.lo !== '' ? m.lo : '—') + ' ~ ' + (m.hi !== '' ? m.hi : '—') + (m.my || m.src === 't' ? '，超出标红' : '，仅作对照，不会标红。想要标红提示，请在下方填你自己的范围，或在每次录入时填化验单上的范围')}</div>${m.pts.length ? chart(m, pts) : '<div class="sub">录入第一个数值，开启趋势追踪 ↓</div>'}${all.some(hasL) ? '<div class="sub">图上红点按每次记录自己的化验单参考范围判断；虚线是上面设置的统一范围，两者可能不同。' + (new Set(all.filter(hasL).map(x => x.rl + '~' + x.rh)).size > 1 ? '<b>各次化验单的参考范围并不一致</b>（每次的范围见下方记录列表）。' : '') + '</div>' : ''}<details class="entry" data-mid="${m.id}"${(S.mxo || {})[m.id] ? ' open' : ''}><summary><b>${I_PLUS}记一次数值</b></summary><div class="row"><input id="d_${m.id}" type="date" value="${today()}" aria-label="日期"><input id="v_${m.id}" type="number" step="any" inputmode="decimal" placeholder="数值" aria-label="数值"></div><input id="tm_${m.id}" type="time" aria-label="时间（可不填）" style="margin-top:8px"><input id="n_${m.id}" placeholder="备注（可不填，如 早晨、餐后）" aria-label="备注" style="margin-top:8px"><details><summary>化验单上的参考范围、检测机构（可选）</summary><p class="sub">照化验单抄。填了参考范围，这一次是否标红就按化验单的范围判断。</p><div class="row"><input id="rl_${m.id}" type="number" step="any" inputmode="decimal" placeholder="化验单下限" aria-label="化验单参考下限"><input id="rh_${m.id}" type="number" step="any" inputmode="decimal" placeholder="化验单上限" aria-label="化验单参考上限"></div><input id="og_${m.id}" placeholder="检测机构（可不填）" aria-label="检测机构" style="margin-top:8px"></details><div class="bar"><button class="btn" data-act="mxadd" data-id="${m.id}">添加数值</button></div></details><details ${S.mxe && S.mxe.startsWith(m.id + '|') ? 'open' : ''}><summary>修改范围 / 查看记录</summary><div class="row"><input id="lo_${m.id}" type="number" step="any" placeholder="下限" value="${m.lo}" aria-label="下限"><input id="hi_${m.id}" type="number" step="any" placeholder="上限" value="${m.hi}" aria-label="上限"></div><label>这个范围是谁给的</label><select id="rs_${m.id}">${Object.keys(SRC).map(k => `<option value="${k}" ${(m.rsrc || 'me') === k ? 'selected' : ''}>${SRC[k]}</option>`).join('')}</select><div class="bar"><button class="ghost" data-act="mxrange" data-id="${m.id}">保存范围</button></div>${all.slice().reverse().map(x => `${ptRow(m, x)}`).join('')}<div class="bar"><button class="ghost del" data-act="mxrm" data-id="${m.id}">删除该指标</button></div></details></div>`;
+    const refMeta = (m.lo === '' && m.hi === '')
+        ? '未设参考范围'
+        : ((m.my ? (SRC[m.rsrc || 'me'] || SRC.me) : m.src === 't' ? '档案目标' : '通用参考') + ' ' + (m.lo !== '' ? m.lo : '—') + ' ~ ' + (m.hi !== '' ? m.hi : '—') + (m.my || m.src === 't' ? '' : ' · 仅对照'));
+    const diffLabs = all.some(hasL) && new Set(all.filter(hasL).map(x => x.rl + '~' + x.rh)).size > 1;
+    return `<div class="card"><div class="tlh"><h2 style="margin:0">${esc(m.name)}</h2>${last ? `<span class="val ${inRP(m, last) ? '' : 'bad'}">${last.v} <small>${esc(m.unit)}</small></span>` : ''}</div><div class="sub">${refMeta}${diffLabs ? ' · 红点按各次化验单范围判定' : ''}</div>${m.pts.length ? chart(m, pts) : '<div class="sub">录入首个数值后显示趋势图</div>'}<details class="entry" data-mid="${m.id}"${(S.mxo || {})[m.id] ? ' open' : ''}><summary><b>${I_PLUS}记一次数值</b></summary><div class="row"><input id="d_${m.id}" type="date" value="${today()}" aria-label="日期"><input id="v_${m.id}" type="number" step="any" inputmode="decimal" placeholder="数值" aria-label="数值"></div><input id="tm_${m.id}" type="time" aria-label="时间（可不填）" style="margin-top:8px"><input id="n_${m.id}" placeholder="备注（可不填，如 早晨、餐后）" aria-label="备注" style="margin-top:8px"><details><summary>化验单参考范围与机构（可选）</summary><div class="row"><input id="rl_${m.id}" type="number" step="any" inputmode="decimal" placeholder="化验单下限" aria-label="化验单参考下限"><input id="rh_${m.id}" type="number" step="any" inputmode="decimal" placeholder="化验单上限" aria-label="化验单参考上限"></div><input id="og_${m.id}" placeholder="检测机构（可不填）" aria-label="检测机构" style="margin-top:8px"></details><div class="bar"><button class="btn" data-act="mxadd" data-id="${m.id}">添加数值</button></div></details><details ${S.mxe && S.mxe.startsWith(m.id + '|') ? 'open' : ''}><summary>修改范围 / 查看记录（${all.length}）</summary><div class="row"><input id="lo_${m.id}" type="number" step="any" placeholder="下限" value="${m.lo}" aria-label="下限"><input id="hi_${m.id}" type="number" step="any" placeholder="上限" value="${m.hi}" aria-label="上限"></div><label>范围来源</label><select id="rs_${m.id}">${Object.keys(SRC).map(k => `<option value="${k}" ${(m.rsrc || 'me') === k ? 'selected' : ''}>${SRC[k]}</option>`).join('')}</select><div class="bar"><button class="ghost" data-act="mxrange" data-id="${m.id}">保存范围</button></div>${all.slice().reverse().map(x => `${ptRow(m, x)}`).join('')}<div class="bar"><button class="ghost del" data-act="mxrm" data-id="${m.id}">删除该指标</button></div></details></div>`;
 }
 
 const bpOK = p => p.disease === 'hyper' || p.disease === 'cardio';
@@ -3623,7 +3617,7 @@ function bpCard(p) {
     if (!bpOK(p))
         return '';
     const a = bpAvg(p), has = a.s.n && a.d.n;
-    return `<details class="card bp"${S.bpOpen ? ' open' : ''}><summary><b>${I_PLUS}记一次血压</b>${has ? '（近 7 天平均 ' + Math.round(a.s.a) + '/' + Math.round(a.d.a) + '）' : ''}</summary><div class="row"><input id="bp_d" type="date" value="${today()}" aria-label="日期"><select id="bp_t" aria-label="时段"><option>早上</option><option>晚上</option><option>就诊时</option><option>其他</option></select></div><div class="row" style="margin-top:8px"><input id="bp_s" type="number" inputmode="numeric" placeholder="收缩压（高压）" aria-label="收缩压"><input id="bp_di" type="number" inputmode="numeric" placeholder="舒张压（低压）" aria-label="舒张压"></div><input id="bp_h" type="number" inputmode="numeric" placeholder="心率（可不填）" aria-label="心率" style="margin-top:8px"><div class="bar"><button class="btn" data-act="bpadd">一起保存</button></div><p class="sub">${has ? '近 7 天平均：' + a.s.a.toFixed(0) + '/' + a.d.a.toFixed(0) + ' mmHg，共 ' + Math.max(a.s.n, a.d.n) + ' 次。' : ''}平均值只是把您记的数字平均，不是诊断，请以医生的解读为准。</p></details>`;
+    return `<details class="card bp"${S.bpOpen ? ' open' : ''}><summary><b>${I_PLUS}记一次血压</b>${has ? '（近 7 天平均 ' + Math.round(a.s.a) + '/' + Math.round(a.d.a) + '）' : ''}</summary><div class="row"><input id="bp_d" type="date" value="${today()}" aria-label="日期"><select id="bp_t" aria-label="时段"><option>早上</option><option>晚上</option><option>就诊时</option><option>其他</option></select></div><div class="row" style="margin-top:8px"><input id="bp_s" type="number" inputmode="numeric" placeholder="收缩压（高压）" aria-label="收缩压"><input id="bp_di" type="number" inputmode="numeric" placeholder="舒张压（低压）" aria-label="舒张压"></div><input id="bp_h" type="number" inputmode="numeric" placeholder="心率（可不填）" aria-label="心率" style="margin-top:8px"><div class="bar"><button class="btn" data-act="bpadd">一起保存</button></div>${has ? `<p class="sub">近 7 天均值：${a.s.a.toFixed(0)}/${a.d.a.toFixed(0)} mmHg · 共 ${Math.max(a.s.n, a.d.n)} 次</p>` : ''}</details>`;
 }
 function mxView(p) {
     if (!p.mx) {
@@ -3631,9 +3625,9 @@ function mxView(p) {
         save();
     }
     syncT(p);
-    let h = `<div class="seg">${[['week', '周'], ['month', '月'], ['all', '全病程']].map(r => `<button class="chip" aria-pressed="${S.range === r[0]}" data-act="range" data-r="${r[0]}">${r[1]}</button>`).join('')}</div>` + '<p class="sub note2">范围线只是提示：超出或在范围内，都不代表病情好坏，请以医生的判断为准。</p>' + bpCard(p) + p.mx.map(mCard).join('');
+    let h = `<div class="seg">${[['week', '周'], ['month', '月'], ['all', '全病程']].map(r => `<button class="chip" aria-pressed="${S.range === r[0]}" data-act="range" data-r="${r[0]}">${r[1]}</button>`).join('')}</div>` + '<p class="sub note2">参考范围仅作记录对照，不作为诊断依据，请以医生判断为准。</p>' + bpCard(p) + p.mx.map(mCard).join('');
     const kid = p.disease === 'rare' && p.age === 'child';
-    return h + `<details class="card"><summary><b>${I_PLUS}${p.disease === 'rare' ? '添加检验项目 / 评估得分' : '添加自定义指标'}</b></summary>${p.disease === 'rare' && !p.mx.length ? '<p class="sub">罕见病指标因人而异，请按化验单或评估报告自行添加。</p>' : ''}<label>名称</label><input id="nn" placeholder="${kid ? '如 粗大运动得分、语言评估得分' : '如 肌酸激酶'}"><label>单位</label><input id="nu" placeholder="如 U/L、分"><div class="row"><div><label>下限</label><input id="nl" type="number" step="any" inputmode="decimal"></div><div><label>上限</label><input id="nh" type="number" step="any" inputmode="decimal"></div></div><div class="bar"><button class="btn" data-act="mxnew">添加指标</button></div></details>`;
+    return h + `<details class="card"><summary><b>${I_PLUS}${p.disease === 'rare' ? '添加检验项目 / 评估得分' : '添加自定义指标'}</b></summary>${p.disease === 'rare' && !p.mx.length ? '<p class="sub">请按化验单或评估报告自行添加。</p>' : ''}<label>名称</label><input id="nn" placeholder="${kid ? '如 粗大运动得分、语言评估得分' : '如 肌酸激酶'}"><label>单位</label><input id="nu" placeholder="如 U/L、分"><div class="row"><div><label>下限</label><input id="nl" type="number" step="any" inputmode="decimal"></div><div><label>上限</label><input id="nh" type="number" step="any" inputmode="decimal"></div></div><div class="bar"><button class="btn" data-act="mxnew">添加指标</button></div></details>`;
 }
 function sensitiveGate(kind, onConfirm) { const o = document.createElement('div'); o.className = 'ov'; o.innerHTML = '<div class="mod"><h2>分享前请确认</h2><p>即将' + kind + '病情资料。请确认接收方可信，并检查摘要中是否包含不必要的个人信息。</p><label class="checkline"><input id="sg_ok" type="checkbox"> <span>我已检查内容，并确认不包含身份证号、手机号、住址、住院号等不必要敏感信息。</span></label><div class="bar"><button class="ghost" id="sg_n">取消</button><button class="btn" id="sg_y" disabled>继续</button></div></div>'; document.body.appendChild(o); const ok=o.querySelector('#sg_ok'), yes=o.querySelector('#sg_y'); ok.onchange=()=>{yes.disabled=!ok.checked}; o.querySelector('#sg_n').onclick=()=>o.remove(); yes.onclick=()=>{o.remove();onConfirm()}; }
 function extra(act, b, p) {
@@ -4376,7 +4370,7 @@ const needBk = () => { let n = 0; S.profiles.filter(p => !p.demo).forEach(p => {
         n += 1; }); if (n < 1)
     return false; return !A.bk || Date.now() - new Date(A.bk).getTime() > 30 * 864e5; };
 const lockBanner = () => (LOCK ? `<div class="card" style="border-color:#dc2626"><b><svg class="ic il" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17.5v.01"/></svg>数据异常保护中</b><br>本机档案读取失败，现在的新增和修改都不会保存，以免覆盖原数据。${BADOK ? '原始数据已另存一份。' : '<b>原始数据另存失败，请不要清理浏览器数据。</b>'}<div class="bar"><button class="ghost" data-act="bk">从备份恢复</button><button class="ghost del" data-act="unlock">放弃异常数据，重新开始</button></div></div>` : '') + (DIRTY ? `<div class="card" style="border-color:#dc2626"><b><svg class="ic il" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17.5v.01"/></svg>当前修改尚未可靠保存</b><br>刷新或关闭页面可能丢失。请先导出备份，并释放浏览器空间后重试。<div class="bar"><button class="ghost" data-act="bk">去备份</button></div></div>` : '');
-const banners = () => lockBanner() + (STO && IDBOK ? '' : `<div class="card" style="border-color:#dc2626"><b><svg class="ic il" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17.5v.01"/></svg>当前浏览器无法保存数据</b><br>可能是无痕模式或内置浏览器（如微信、QQ）。请换 Safari 或 Chrome 的正常模式打开，否则退出后记录会丢失。</div>`) + (S.full ? `<div class="card" style="border-color:#E05252"><b>本机存储空间快满了</b><br>请先到「数据备份」导出备份，再删除不需要的图片，否则新图片可能保存失败。</div>` : '') + (INAPP ? `<div class="card" style="border-color:#E05252"><b>你正在用微信 / QQ 内置浏览器</b><br>这里的数据容易被清理。请点右上角「在浏览器打开」，改用 Safari 或 Chrome。</div>` : '') + (needBk() && S.view !== 'bk' ? `<div class="card" style="border-color:#2D6B8F"><b>该备份了</b>：${A.bk ? '距离上次备份已超过 30 天' : '你还没有备份过'}。<div class="bar"><button class="ghost" data-act="bk">去备份</button></div></div>` : '') + ((S.view === 'home' || !S.profiles.length) ? `<details class="card tip"><summary><svg class="ic il" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>使用提示</summary><p>试用版：功能还在完善中，欢迎用虚构资料体验。</p><p><b>放到手机桌面：</b>苹果手机用 Safari，点底部「分享」→「添加到主屏幕」。安卓手机用自带浏览器或 Chrome，点菜单（「···」或「≡」）→「添加到桌面」（有的叫「添加到主屏幕」）。</p><p><svg class="ic il" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17.5v.01"/></svg>数据只存在这个浏览器里（未加密，也不等于云端备份）：请勿用微信 / QQ 内置浏览器，不要用无痕模式，并定期在「数据备份」导出文件保存。医院无法帮您找回或恢复资料。建议用 Safari「添加到主屏幕」。</p></details>` : '');
+const banners = () => lockBanner() + (STO && IDBOK ? '' : `<div class="card" style="border-color:#dc2626"><b><svg class="ic il" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17.5v.01"/></svg>当前浏览器无法保存数据</b><br>可能是无痕模式或内置浏览器（如微信、QQ）。请换 Safari 或 Chrome 的正常模式打开，否则退出后记录会丢失。</div>`) + (S.full ? `<div class="card" style="border-color:#E05252"><b>本机存储空间快满了</b><br>请先到「数据备份」导出备份，再删除不需要的图片，否则新图片可能保存失败。</div>` : '') + (INAPP ? `<div class="card" style="border-color:#E05252"><b>你正在用微信 / QQ 内置浏览器</b><br>这里的数据容易被清理。请点右上角「在浏览器打开」，改用 Safari 或 Chrome。</div>` : '') + (needBk() && S.view !== 'bk' ? `<div class="card" style="border-color:#2D6B8F"><b>该备份了</b>：${A.bk ? '距离上次备份已超过 30 天' : '你还没有备份过'}。<div class="bar"><button class="ghost" data-act="bk">去备份</button></div></div>` : '') + (!S.profiles.length ? `<details class="card tip"><summary><svg class="ic il" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>使用提示</summary><p><b>放到手机桌面：</b>Safari 点「分享」→「添加到主屏幕」；Chrome 点菜单 →「添加到桌面」。</p><p>资料只存当前浏览器，请勿使用无痕模式，并定期导出备份。</p></details>` : '');
 async function shrink(f) { try {
     if (!/^image\/(jpeg|png|webp)$/.test(f.type) || f.size < 300000)
         return f;
@@ -4679,40 +4673,42 @@ function jnyList() {
     })).filter(j => j.steps.length >= 1).filter((j, i, L) => L.findIndex(x => x.id === j.id) === i).slice(0, 100);
 }
 function flowStepDetails(x) {
-    const materials = serviceMaterialText(x.materials), rows = [];
-    if (x.time) rows.push('时间：' + x.time);
-    if (x.location) rows.push('地点：' + x.location);
+    const materials = serviceMaterialText(x.materials), place = [x.time, x.location].filter(Boolean).join(' · '), rows = [];
+    if (place) rows.push(place);
     if (materials) rows.push('材料：' + materials);
     const url = /^https:\/\/[^\s"'<>]+$/.test(x.official_url || '') || /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?(\/[^\s"'<>]*)?$/.test(x.official_url || '') ? x.official_url : '';
     return (x.d && !rows.length ? '<span class="sub" style="display:block">' + esc(x.d) + '</span>' : '')
         + rows.map(v => '<span class="sub" style="display:block">' + esc(v) + '</span>').join('')
-        + (url ? '<a class="lnkg" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">查看医院官方入口</a>' : '');
+        + (url ? '<a class="lnkg" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">医院官方说明</a>' : '');
 }
 function jnyCard() {
     const L = jnyList();
     if (!L.length) return '';
-    const g = jnyGet(), lo = S.lo || {}, hn = HP ? esc(HP.n) : '医院';
+    const g = jnyGet(), lo = S.lo || {};
     const hc = HP && /^#[0-9a-fA-F]{6}$/.test(HP.c || '') ? HP.c : '#2563eb';
-    return '<details class="card hosp-jny"' + (S.jnyOpen ? ' open' : '') + ' style="border-left:4px solid ' + hc + '"><summary style="cursor:pointer"><div><b>医院就诊流程清单</b><div class="sub" style="margin:2px 0 0">' + L.length + ' 个流程 · 勾选只记在您自己的手机里' + (actList().some(a => a.need) ? ' · 勾完一个流程得 1 次整理打卡，每天最多 1 次（现有 ' + chkAvail() + ' 次）' : '') + '</div></div></summary><p class="sub">以下步骤由' + hn + '提供，是一般性的就诊准备提示，不构成对您个人病情的建议，具体请以医院和医生的安排为准。勾选进度只保存在本机。点流程名称可展开步骤。同一天完成多条流程，整理打卡也只记 1 次。</p>'
+    return '<details class="card hosp-jny"' + (S.jnyOpen ? ' open' : '') + ' style="border-left:4px solid ' + hc + '"><summary style="cursor:pointer"><div><b>就诊流程清单</b><div class="sub" style="margin:2px 0 0">' + L.length + ' 项 · 仅本机保存 · 以现场为准' + (actList().some(a => a.need) ? ' · 打卡 ' + chkAvail() + ' 次' : '') + '</div></div></summary>'
         + L.map((j, ji) => { const done = new Set(g[j.id] || []), n = j.steps.filter((x, i) => done.has(i)).length;
             return '<details class="fl" data-fk="jny_' + esc(j.id) + '"' + ((lo['jny_' + j.id] || (S.jnyOpen && ji === 0 && !L.some(x => lo['jny_' + x.id]))) ? ' open' : '') + '><summary><b>' + esc(j.t) + '</b>（' + n + '/' + j.steps.length + (n === j.steps.length ? ' 已完成' : '') + '）</summary>' + catalogImageHtml(j.img, j.t) + (j.note ? '<p class="sub">' + esc(j.note) + '</p>' : '')
                 + j.steps.map((x, i) => '<label class="item" style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" data-act="jtick" data-j="' + esc(j.id) + '" data-s="' + i + '"' + (done.has(i) ? ' checked' : '') + ' style="margin-top:4px;width:22px;height:22px;flex:none" aria-label="' + esc(x.t) + '"><span><b' + (done.has(i) ? ' style="text-decoration:line-through;opacity:.6"' : '') + '>' + (i + 1) + '. ' + esc(x.t) + '</b>' + flowStepDetails(x) + '</span></label>').join('')
-                + (n ? '<div class="row"><button class="ghost" data-act="jreset" data-j="' + esc(j.id) + '">清空这个流程的勾选</button></div>' : '') + '</details>'; }).join('') + '</details>';
+                + (n ? '<div class="row"><button class="ghost" data-act="jreset" data-j="' + esc(j.id) + '">清空勾选</button></div>' : '') + '</details>'; }).join('') + '</details>';
 }
 function actCard() {
     const L = actList().slice().sort((x, y) => (y.need ? 1 : 0) - (x.need ? 1 : 0));
-    if (!HP && !HP_KEY) return '<div class="card" data-act="prevhosp" style="cursor:pointer"><b>医院服务与惠民活动</b><p class="sub">请从医院提供的链接或二维码进入，即可看到医院服务和惠民活动。想先看看效果，可点下方“体验医院服务”。</p><div class="row" style="margin-top:10px"><button class="btn" data-act="prevhosp">体验医院服务</button></div></div>';
+    if (!HP && !HP_KEY) return '<div class="card" data-act="prevhosp" style="cursor:pointer"><div class="tlh" style="margin-bottom:4px"><b>医院服务与惠民</b><button class="btn" data-act="prevhosp">体验演示</button></div><p class="sub" style="margin:0">扫码或通过医院链接进入后显示本院服务与惠民活动。</p></div>';
     
-    const g0 = actGet(), ids = new Set(L.map(x => x.id)), orph = Object.keys(g0).filter(k => !ids.has(k)).map(k => [k, (Array.isArray(g0[k]) ? g0[k] : []).filter(v => v && !v.n)]).filter(x => x[1].length), oh = orph.length ? '<details style="margin-top:8px"><summary><b>已下线活动的凭证（' + orph.reduce((n, x) => n + x[1].length, 0) + '）</b></summary><p class="sub">这些活动已不在医院当前配置里，不能在本页核销；是否仍可兑换请联系医院。</p>' + orph.map(x => x[1].slice().reverse().map(v => actVoucherHtml(null, Object.assign({}, v, { off: 1 }))).join('')).join('') + '</details>' : '';
+    const g0 = actGet(), ids = new Set(L.map(x => x.id)), orph = Object.keys(g0).filter(k => !ids.has(k)).map(k => [k, (Array.isArray(g0[k]) ? g0[k] : []).filter(v => v && !v.n)]).filter(x => x[1].length), oh = orph.length ? '<details style="margin-top:8px"><summary><b>已下线活动凭证（' + orph.reduce((n, x) => n + x[1].length, 0) + '）</b></summary>' + orph.map(x => x[1].slice().reverse().map(v => actVoucherHtml(null, Object.assign({}, v, { off: 1 }))).join('')).join('') + '</details>' : '';
     if (!L.length && !oh) return '';
-    const g = actGet(), name = HP ? esc(HP.n) : '本院';
-    return '<details class="card hosp-act"' + (S.actOpen ? ' open' : '') + '><summary style="cursor:pointer"><div><b>惠民服务</b><div class="sub" style="margin:2px 0 0">' + L.length + ' 个活动 · 抽中凭证到院兑换' + '' + (L.some(x => x.need) ? ' · 打卡 ' + chkAvail() + ' 次' : '') + '</div></div></summary>' + '<p class="sub">由' + name + '提供。抽中后会生成一张兑换凭证，凭该凭证到院由工作人员核销；结果只保存在您的手机上，兑换以医院现场核验为准，本工具不涉及付款。' + (UP_OK ? '点“确认核销”后，流水号和奖项会按您的同意范围上传给医院登记。' : '') + '</p>' + (L.some(x => x.need) ? '<details class="sub" style="margin:4px 0 8px"><summary style="cursor:pointer"><b>整理打卡是什么、怎么获得？</b>（您现有 ' + chkAvail() + ' 次）</summary>' + CHKTXT.replace('整理打卡怎么获得（二选一即可，每种来源各按规则计 1 次）：', '') + ' 抽到有服务的奖项才扣打卡，抽到“谢谢参与”不扣；一次打卡只能用在一个活动上。</details>' : '')
+    const g = actGet();
+    return '<details class="card hosp-act"' + (S.actOpen ? ' open' : '') + '><summary style="cursor:pointer"><div><b>惠民活动</b><div class="sub" style="margin:2px 0 0">' + L.length + ' 个活动 · 凭凭证到院核销' + (L.some(x => x.need) ? ' · 打卡 ' + chkAvail() + ' 次' : '') + '</div></div></summary>' + (L.some(x => x.need) ? '<details class="sub" style="margin:4px 0 8px"><summary style="cursor:pointer"><b>整理打卡规则</b>（现有 ' + chkAvail() + ' 次）</summary>' + CHKTXT.replace('整理打卡怎么获得（二选一即可，每种来源各按规则计 1 次）：', '') + ' 抽到“谢谢参与”不扣次数。</details>' : '')
         + L.map(a => {
             const vs = (g[a.id] || []).filter(v => vState(v) === '待兑换').length;
             const linked = HP && a.service_id ? [...(Array.isArray(HP.benefits) ? HP.benefits : []), ...(Array.isArray(HP.show) ? HP.show : [])].find(x => x.service_id === a.service_id) : null;
+            const meta = [linked ? '关联：' + linked.t : '', (a.start || a.end) ? (a.start || '即日起') + ' 至 ' + (a.end || '长期') : '', a.need ? '需打卡 ' + a.need + ' 次（现有 ' + chkAvail() + '）' : ''].filter(Boolean).join(' · ');
+            const desc = [a.rule, a.note].filter(Boolean).join(' · ');
             return '<div class="item"><div class="tlh"><b>' + esc(a.t) + '</b><span class="tag">' + (a.kind === 'wheel' ? '小转盘' : '抽签筒') + '</span></div>'
-                + (linked ? '<div class="sub">关联惠民服务：' + esc(linked.t) + '</div>' : '')
-                + (a.note ? '<div class="sub">' + esc(a.note) + '</div>' : '') + (a.rule ? '<div class="sub">规则：' + esc(a.rule) + '</div>' : '') + (a.start || a.end ? '<div class="sub">活动时间：' + esc(a.start || '即日起') + ' 至 ' + esc(a.end || '长期') + '</div>' : '') + (a.need ? '<div class="sub">打卡 ' + a.need + ' 次 · 现有 ' + chkAvail() + ' 次</div>' : '') + '<div class="row"><button class="btn" data-act="' + (!actDone(a) && a.need && chkAvail() < a.need && jnyList().length ? 'jgo' : 'actopen') + '" data-id="' + esc(a.id) + '"' + (actDone(a) ? ' disabled' : '') + '>' + (actDone(a) ? (actWin(a) || (a.per === 'once' ? '您已参与过' : '今天已参与')) : (a.need && chkAvail() < a.need ? (jnyList().length ? '去完成流程' : '还差 ' + (a.need - chkAvail()) + ' 次打卡') : '参加活动')) + '</button><button class="ghost" data-act="actlog" data-id="' + esc(a.id) + '">凭证' + (vs ? ' · ' + vs + ' 张待兑换' : '') + '</button></div></div>';
+                + (meta ? '<div class="sub">' + esc(meta) + '</div>' : '')
+                + (desc ? '<div class="sub">' + esc(desc) + '</div>' : '')
+                + '<div class="row"><button class="btn" data-act="' + (!actDone(a) && a.need && chkAvail() < a.need && jnyList().length ? 'jgo' : 'actopen') + '" data-id="' + esc(a.id) + '"' + (actDone(a) ? ' disabled' : '') + '>' + (actDone(a) ? (actWin(a) || (a.per === 'once' ? '您已参与过' : '今天已参与')) : (a.need && chkAvail() < a.need ? (jnyList().length ? '去完成流程' : '还差 ' + (a.need - chkAvail()) + ' 次打卡') : '参加活动')) + '</button><button class="ghost" data-act="actlog" data-id="' + esc(a.id) + '">凭证' + (vs ? ' · ' + vs + ' 待兑' : '') + '</button></div></div>';
         }).join('') + oh + '</details>';
 }
 document.addEventListener('toggle', e => { if (e.target && e.target.classList && e.target.classList.contains('pk-dis')) S.disOpen = e.target.open; if (e.target && e.target.classList && e.target.classList.contains('hosp-act')) S.actOpen = e.target.open; if (e.target && e.target.classList && e.target.classList.contains('hosp-jny')) S.jnyOpen = e.target.open; if (e.target && e.target.classList && e.target.classList.contains('hosp')) S.hospOpen = e.target.open; }, true);
@@ -4726,11 +4722,11 @@ function qrSvg(text, px) {
     } catch (e) { return ''; }
 }
 function actVoucherHtml(a, v) {
-    return '<div style="border:2px dashed ' + (v.n ? '#9ca3af' : '#0f766e') + ';border-radius:12px;padding:10px 12px;margin-top:8px;text-align:left"><div style="font-size:18px;font-weight:700">' + (v.g ? '<span class="tag">' + esc(v.g) + '</span> ' : '') + esc(v.r) + '</div>' + (v.n ? '<div class="sub">本次没有服务，欢迎下次参与。</div>' : '<div class="sub">' + esc(v.desc || '请到院向工作人员出示本凭证') + '</div><div class="sub">流水号：<b>' + esc(v.sn) + '</b> <button type="button" class="ghost" data-cpsn="' + esc(v.sn) + '" style="padding:2px 10px;min-height:0;font-size:13px">复制</button> <button type="button" class="ghost" data-cpsn="' + esc((HP && HP.n ? HP.n + '｜' : '') + (a && a.t ? a.t + '｜' : '') + (v.g ? v.g + ' ' : '') + v.r + '｜流水号 ' + v.sn + '｜有效期至 ' + v.exp + '｜到院出示，以医院登记表为准') + '" style="padding:2px 10px;min-height:0;font-size:13px">复制凭证文字</button></div>' + ((v.used || (v.exp && v.exp < today())) ? '' : '<div style="margin-top:6px">' + qrSvg((HP_KEY || 'solo') + '|' + (a && a.id ? a.id : '') + '|' + v.sn, 112) + '<div class="sub">到院时给工作人员看这张凭证即可；二维码只方便工作人员读流水号，不是付款码</div></div>') + '<div class="sub">抽取时间：' + esc(v.at) + (v.bk ? ' · <b>来自备份</b>' : '') + '</div><div class="sub">有效期至：' + esc(v.exp) + ' · 状态：<b style="white-space:nowrap">' + vState(v) + '</b>' + (v.used ? '（' + esc(v.ut) + '）' : '') + '</div>') + '</div>';
+    return '<div style="border:2px dashed ' + (v.n ? '#9ca3af' : '#0f766e') + ';border-radius:12px;padding:10px 12px;margin-top:8px;text-align:left"><div style="font-size:18px;font-weight:700">' + (v.g ? '<span class="tag">' + esc(v.g) + '</span> ' : '') + esc(v.r) + '</div>' + (v.n ? '<div class="sub">本次未中奖，欢迎下次参与。</div>' : '<div class="sub">' + esc(v.desc || '到院向工作人员出示本凭证') + '</div><div class="sub">流水号：<b>' + esc(v.sn) + '</b> <button type="button" class="ghost" data-cpsn="' + esc(v.sn) + '" style="padding:2px 10px;min-height:0;font-size:13px">复制</button> <button type="button" class="ghost" data-cpsn="' + esc((HP && HP.n ? HP.n + '｜' : '') + (a && a.t ? a.t + '｜' : '') + (v.g ? v.g + ' ' : '') + v.r + '｜流水号 ' + v.sn + '｜有效期至 ' + v.exp + '｜到院出示，以医院登记表为准') + '" style="padding:2px 10px;min-height:0;font-size:13px">复制文字</button></div>' + ((v.used || (v.exp && v.exp < today())) ? '' : '<div style="margin-top:6px">' + qrSvg((HP_KEY || 'solo') + '|' + (a && a.id ? a.id : '') + '|' + v.sn, 112) + '<div class="sub">到院出示此码核验流水号（非付款码）</div></div>') + '<div class="sub">' + esc(v.at) + (v.bk ? ' · 来自备份' : '') + ' · 有效期至 ' + esc(v.exp) + ' · <b style="white-space:nowrap">' + vState(v) + '</b>' + (v.used ? '（' + esc(v.ut) + '）' : '') + '</div>') + '</div>';
 }
 function actLog(a) {
     const r = (actGet()[a.id] || []).slice().reverse().slice(0, 30);
-    modal('<h2>' + esc(a.t) + ' · 我的凭证</h2><p class="sub" style="background:#fff4e5;color:#8a4b00;border-radius:8px;padding:8px 10px"><b>以医院登记表为最终依据。</b><br><b>请在本机保留此凭证：</b>换手机或清理浏览器后，页面无法找回。本页面无法防伪，到院以医院现场核验和登记的流水号为准。</p>' + (r.length ? r.map((v, i) => '<div>' + actVoucherHtml(a, v) + (vState(v) === '待兑换' ? '<div class="row"><button class="ghost" data-vsn="' + esc(v.sn) + '">到院核销（工作人员操作）</button></div>' : '') + '</div>').join('') : '<p class="sub">还没有凭证。</p>') + '<div class="bar"><button class="ghost" data-go="x">关闭</button></div>');
+    modal('<h2>' + esc(a.t) + ' · 我的凭证</h2><p class="sub" style="background:#fff4e5;color:#8a4b00;border-radius:8px;padding:8px 10px"><b>以医院现场登记表和核验为准。</b>凭证仅存本机，清理浏览器将无法找回。</p>' + (r.length ? r.map((v, i) => '<div>' + actVoucherHtml(a, v) + (vState(v) === '待兑换' ? '<div class="row"><button class="ghost" data-vsn="' + esc(v.sn) + '">到院核销（工作人员操作）</button></div>' : '') + '</div>').join('') : '<p class="sub">还没有凭证。</p>') + '<div class="bar"><button class="ghost" data-go="x">关闭</button></div>');
     const o = [...document.querySelectorAll('.ov')].pop();
     o.querySelectorAll('[data-vsn]').forEach(bt => bt.onclick = () => actRedeem(a, bt.dataset.vsn, o));
 }
@@ -4738,7 +4734,7 @@ const RDL = { n: 0, until: 0 };
 function actRedeem(a, sn, parent) {
     if (!a.pin) { toastMsg('这个活动没有设置核销密码，配置无效，不能核销。请联系医院或交付人员'); return; }
     const v0 = (actGet()[a.id] || []).find(x => x.sn === sn), prize = v0 ? v0.r : '';
-    modal('<h2>到院核销 · 只读界面（工作人员操作）</h2><p class="sub" style="background:#fff4e5;color:#8a4b00;border-radius:8px;padding:8px 10px"><b>顺序：①核对下面四项 ②查医院登记表确认没兑换过，并登记流水号 ③输密码点“确认核销” ④交付奖品。</b>登记表才是最终记录。</p>' + (v0 && v0.bk ? '<p class="sub" style="background:#fdecea;color:#9f1c14;border-radius:8px;padding:8px 10px"><b>此凭证来自备份恢复，</b>可能已在另一部手机上兑换过。请重点查医院登记表，确认该流水号未登记后再核销。</p>' : '') + '<p class="sub">请把手机交给医院工作人员操作。请只展示这张凭证；如需输入核销密码，由工作人员输入，不要在公共场合翻看其他档案内容。核销前请勿自行点击。</p><p class="sub"><b>工作人员请逐项核对：</b></p><ul class="sub" style="margin:4px 0 8px;padding-left:20px"><li>活动名称：' + esc(a.t) + '</li><li>奖项：' + esc((v0 && v0.g ? v0.g + ' ' : '') + prize) + '</li><li>流水号：' + esc(sn) + '</li><li>有效期至：' + esc(v0 ? v0.exp : '') + '</li></ul><label style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" id="rd_chk" style="width:auto;margin-top:3px"><span>第一步：我已核对活动、奖项、流水号和有效期，并已查医院登记表（未登记过，未过期）</span></label><div id="rd_step2" style="display:none"><div class="item"><div class="sub">本次核销</div><div style="font-size:20px;font-weight:700">' + esc(prize) + '</div><div class="sub">' + esc(a.t) + ' · 流水号 ' + esc(sn) + ' <button type="button" class="ghost" data-cpsn="' + esc(sn) + '" style="padding:2px 10px;min-height:0;font-size:13px">复制</button></div></div>' + (a.pin ? '<label>核销密码</label><input id="rd_pin" type="password" inputmode="numeric" autocomplete="off">' : '<p class="sub" style="color:#b45309">这个活动没有设置核销密码，请确认现场有工作人员核验后再点“确认核销”。</p>') + '<p class="sub">“已核销”只是这台手机上的标记，不是医院系统记录；请以医院登记表为准。</p></div>' + '<div class="bar"><button class="ghost" data-go="x">取消</button><button class="btn" id="rd_ok" disabled>确认核销</button></div>');
+    modal('<h2>到院核销（工作人员操作）</h2><p class="sub" style="background:#fff4e5;color:#8a4b00;border-radius:8px;padding:8px 10px"><b>请交给工作人员操作：</b>①核对下列信息 ②查医院登记表未兑换且未过期 ③登记流水号并输密码核销。</p>' + (v0 && v0.bk ? '<p class="sub" style="background:#fdecea;color:#9f1c14;border-radius:8px;padding:8px 10px"><b>注意：此凭证来自备份恢复，</b>请重点核查医院登记表确认未重复兑换。</p>' : '') + '<ul class="sub" style="margin:6px 0 8px;padding-left:20px"><li>活动：' + esc(a.t) + '</li><li>奖项：' + esc((v0 && v0.g ? v0.g + ' ' : '') + prize) + '</li><li>流水号：' + esc(sn) + '</li><li>有效期至：' + esc(v0 ? v0.exp : '') + '</li></ul><label style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" id="rd_chk" style="width:auto;margin-top:3px"><span>已核对上述四项，且医院登记表未登记过、未过期</span></label><div id="rd_step2" style="display:none"><div class="item"><div class="sub">本次核销</div><div style="font-size:20px;font-weight:700">' + esc(prize) + '</div><div class="sub">' + esc(a.t) + ' · 流水号 ' + esc(sn) + ' <button type="button" class="ghost" data-cpsn="' + esc(sn) + '" style="padding:2px 10px;min-height:0;font-size:13px">复制</button></div></div>' + (a.pin ? '<label>核销密码</label><input id="rd_pin" type="password" inputmode="numeric" autocomplete="off">' : '<p class="sub" style="color:#b45309">未设核销密码，请现场确认后再点“确认核销”。</p>') + '<p class="sub">本机标记仅供参考，以医院登记表为准。</p></div>' + '<div class="bar"><button class="ghost" data-go="x">取消</button><button class="btn" id="rd_ok" disabled>确认核销</button></div>');
     const o = [...document.querySelectorAll('.ov')].pop();
     o.dataset.rd = '1';
     { const ck0 = o.querySelector('#rd_chk'), s2 = o.querySelector('#rd_step2'), ok0 = o.querySelector('#rd_ok'); ck0.onchange = () => { s2.style.display = ck0.checked ? '' : 'none'; ok0.disabled = !ck0.checked; ok0.style.opacity = ck0.checked ? '' : '.45'; }; ok0.style.opacity = '.45'; }
@@ -4835,30 +4831,31 @@ function schedHtml() {
     if (!rows.length) return '';
     const td = new Date().getDay() || 7, line = x => '<div class="sub">' + esc((x.ap ? x.ap + ' ' : '') + (x.st && x.et && x.st < x.et ? x.st + '–' + x.et + ' ' : '') + [x.dp, x.dr].filter(Boolean).join(' · ') + (x.nt ? '（' + x.nt + '）' : '')) + '</div>';
     const today = rows.filter(x => wdIdx(x.wd) === td);
-    let body = '<div class="item"><b>今天（' + WN[td] + '）</b>' + (today.length ? today.map(line).join('') : '<div class="sub">排班表里没有今天的门诊。</div>') + '</div>';
-    for (let d = 1; d <= 7; d++) { const r = rows.filter(x => wdIdx(x.wd) === d); if (r.length) body += '<div class="item"><b>' + WN[d] + '</b>' + r.map(line).join('') + '</div>'; }
-    return '<details><summary><b>出诊时间表</b>（今天 ' + today.length + ' 条）</summary><p class="sub">按周固定排班。临时停诊、调班和加号情况，请以医院现场公示或通知为准；本工具不办理挂号，也不保证有号。</p>' + body + '</details>';
+    let body = '<div class="item"><b>今天（' + WN[td] + '）</b>' + (today.length ? today.map(line).join('') : '<div class="sub">今日暂无门诊</div>') + '</div>';
+    for (let d = 1; d <= 7; d++) { if (d === td) continue; const r = rows.filter(x => wdIdx(x.wd) === d); if (r.length) body += '<div class="item"><b>' + WN[d] + '</b>' + r.map(line).join('') + '</div>'; }
+    return '<details><summary><b>出诊时间表</b>（今天 ' + today.length + ' 条）</summary><p class="sub">固定排班仅供参考，临时停诊/调班以医院公告为准。</p>' + body + '</details>';
 }
 function hospCard() {
     if (!HP) return '';
     const arr = x => Array.isArray(x) ? x.filter(i => i && typeof i === 'object').slice(0, 100) : [];
     const hc = /^#[0-9a-fA-F]{6}$/.test(HP.c || '') ? HP.c : '#0f766e';
-    const item = i => '<div class="item"><b>' + esc(i.t) + '</b>' + (i.date ? ' <small class="sub">' + esc(i.date) + '</small>' : '') + (i.d ? '<div class="sub">' + esc(i.d) + '</div>' : '') + '</div>';
-    const sec = (title, note, rows, open) => rows.length ? '<details' + (open ? ' open' : '') + '><summary><b>' + title + '</b>（' + rows.length + '）</summary><p class="sub">' + note + '</p>' + rows.map(item).join('') + '</details>' : '';
+    const item = i => '<div class="item"><div class="tlh" style="margin-bottom:2px"><b>' + esc(i.t) + '</b>' + (i.date ? '<small class="sub" style="margin:0">' + esc(i.date) + '</small>' : '') + '</div>' + (i.d ? '<div class="sub">' + esc(i.d) + '</div>' : '') + '</div>';
+    const sec = (title, rows) => rows.length ? '<details><summary><b>' + title + '</b>（' + rows.length + '）</summary>' + rows.map(item).join('') + '</details>' : '';
     const vip = arr(HP.vip), ann = arr(HP.ann).sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))), pre = arr(HP.pre), campus = arr(HP.campus), shw = arr(HP.show);
     const tel = HP.tel && /^[0-9+\-() ]{5,30}$/.test(HP.tel.num || '') ? HP.tel : null;
     const bk = HP.book && /^https:\/\/[^\s"'<>]+$/.test(HP.book.url || '') ? HP.book : null;
     const schH = schedHtml();
     if (!HP.w && !vip.length && !ann.length && !pre.length && !campus.length && !shw.length && !tel && !bk && !schH) return '';
     const hn = esc(HP.n);
-    const camp = campus.length ? '<details><summary><b>院区信息</b>（' + campus.length + '）</summary>' + campus.map(c => '<div class="item"><b>' + esc(c.n) + '</b>' + (c.addr ? '<div class="sub">' + esc(c.addr) + '</div>' : '') + (c.tel && /^[0-9+\-() ]{5,30}$/.test(c.tel) ? '<div class="row"><a class="lnkg" href="tel:' + esc(c.tel.replace(/[^0-9+]/g, '')) + '">拨打 ' + esc(c.tel) + '</a></div>' : '') + '</div>').join('') + '</details>' : '';
-    const acts = (tel || bk) ? '<div class="row" style="margin-top:8px">' + (tel ? '<a class="lnkb" href="tel:' + esc(tel.num.replace(/[^0-9+]/g, '')) + '">' + esc(tel.n || '服务电话') + '：' + esc(tel.num) + '</a>' : '') + (bk ? '<a class="lnkg" href="' + esc(bk.url) + '" target="_blank" rel="noopener noreferrer">' + esc(bk.n || '医院预约入口') + '</a>' : '') + '</div>' + (bk ? '<p class="sub">预约入口是' + hn + '自己的页面，点开后离开本工具；本工具不办理预约。</p>' : '') : '';
-    return '<details class="card hosp"' + (S.hospOpen ? ' open' : '') + ' style="border-left:4px solid ' + hc + '"><summary style="cursor:pointer"><div><b>' + lgImg(26) + hn + ' · 医院服务</b><div class="sub" style="margin:2px 0 0">VIP 权益、通知、检查前准备、电话和预约</div></div></summary>' + (HP.w ? '<p class="sub">' + esc(HP.w) + '</p>' : '') + '<p class="sub">以下内容由' + hn + '提供，页面不会主动推送；不构成对您个人病情的建议，也不替代医生面诊。</p>'
-        + sec('VIP 服务权益', '具体以医院实际安排为准；本工具不办理、不预订这些服务。', vip, false)
-        + sec('医院通知与健康科普', '由医院发布，更新页面后可见。', ann, false)
-        + sec('检查前准备', '一般提示，具体请以医院发给您的检查通知为准。', pre, false)
+    const camp = campus.length ? '<details><summary><b>院区信息</b>（' + campus.length + '）</summary>' + campus.map(c => '<div class="item"><b>' + esc(c.n) + '</b>' + (c.addr ? '<div class="sub">' + esc(c.addr) + '</div>' : '') + (c.tel && /^[0-9+\-() ]{5,30}$/.test(c.tel) ? '<div class="row"><a class="lnkg" href="tel:' + esc(c.tel.replace(/[^0-9+]/g, '')) + '">' + esc(c.tel) + '</a></div>' : '') + '</div>').join('') + '</details>' : '';
+    const acts = (tel || bk) ? '<div class="row" style="margin-top:8px">' + (tel ? '<a class="lnkb" href="tel:' + esc(tel.num.replace(/[^0-9+]/g, '')) + '">' + esc(tel.n || '服务电话') + '：' + esc(tel.num) + '</a>' : '') + (bk ? '<a class="lnkg" href="' + esc(bk.url) + '" target="_blank" rel="noopener noreferrer">' + esc(bk.n || '医院预约入口') + '</a>' : '') + '</div>' : '';
+    const sumParts = [vip.length && '权益', ann.length && '公告', pre.length && '准备', schH && '排班', shw.length && '项目'].filter(Boolean).join(' · ') || '服务介绍与联系方式';
+    return '<details class="card hosp"' + (S.hospOpen ? ' open' : '') + ' style="border-left:4px solid ' + hc + '"><summary style="cursor:pointer"><div><b>' + lgImg(26) + hn + ' · 医院服务</b><div class="sub" style="margin:2px 0 0">' + sumParts + '</div></div></summary>' + (HP.w ? '<p class="sub">' + esc(HP.w) + '</p>' : '')
+        + sec('VIP 服务权益', vip)
+        + sec('通知与科普', ann)
+        + sec('检查前准备', pre)
         + schH
-        + (shw.length ? '<details><summary><b>医院项目</b>（' + shw.length + '）</summary><p class="sub">由医院提供，仅作介绍；是否适合您，请到院由医生判断。加入想问清单不是预约，也不会通知医院。价格以门诊公示为准。</p>' + shw.map((i, n) => '<div class="item">' + serviceBody(i) + '<div class="row" style="margin-top:6px"><button class="lnkg" data-act="showask" data-i="' + n + '">加入想问清单</button></div></div>').join('') + '</details>' : '')
+        + (shw.length ? '<details><summary><b>医院项目</b>（' + shw.length + '）</summary><p class="sub">仅供了解，是否适用请咨询医生（加入想问清单非预约）。</p>' + shw.map((i, n) => '<div class="item">' + serviceBody(i) + '<div class="row" style="margin-top:6px"><button class="lnkg" data-act="showask" data-i="' + n + '">加入想问清单</button></div></div>').join('') + '</details>' : '')
         + camp + acts + '</details>';
 }
 function openNotice() {
@@ -5161,7 +5158,7 @@ document.addEventListener('click', e => {
 /* 待传的打卡记录：打开页面后补传一次，恢复联网时再试，之后每分钟检查一次 */
 try { if (UP_OK) { window.addEventListener('online', () => { UP_STOP = 0; qFlush(); }); setTimeout(() => { UP_STOP = 0; qFlush(); }, 1500); setInterval(() => { if (qGet().length) qFlush(); }, 60000); } } catch (e) { }
 /* 离线缓存：同目录有 sw.js 时注册，重复访问更快，断网也能打开；注册失败不影响使用 */
-try { if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) { const hadCtl = !!navigator.serviceWorker.controller; navigator.serviceWorker.register('sw.js').catch(() => { }); navigator.serviceWorker.addEventListener('controllerchange', () => { if (!hadCtl || document.getElementById('upd_tip')) return; const t = document.createElement('div'); t.id = 'upd_tip'; t.className = 'toast'; t.setAttribute('role', 'status'); t.style.cursor = 'pointer'; t.textContent = '页面已更新到新版本，点这里刷新'; t.onclick = () => location.reload(); document.body.appendChild(t); }); } } catch (e) { }
+try { if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) { const hadCtl = !!navigator.serviceWorker.controller; navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => { try { reg.update(); } catch (e) {} }).catch(() => { }); navigator.serviceWorker.addEventListener('controllerchange', () => { if (!hadCtl || document.getElementById('upd_tip')) return; const t = document.createElement('div'); t.id = 'upd_tip'; t.className = 'toast'; t.setAttribute('role', 'status'); t.style.cursor = 'pointer'; t.textContent = '页面已更新到新版本，点这里刷新'; t.onclick = () => location.reload(); document.body.appendChild(t); }); } } catch (e) { }
 /* 启动页：医院配置了 splash 时，每台设备每个版本只显示一次；点一下或 2.5 秒后自动关闭；存储不可用时不显示，绝不挡住使用 */
 (function () { try {
     if (!HP || !HP.splash || !HP_KEY || HP_KEY === 'preview') return;
@@ -5527,31 +5524,30 @@ function careTaskStepsHtml(t) {
 }
 function careTaskCard() {
     const tenant = careTenant();
-    if (!CARE_AUTH.token) return '<div class="card"><h2>七步任务</h2><p class="sub">登录后可以按医院提供的服务匹配七步任务；本机档案不会因此上传。</p><div class="bar"><button class="btn" data-care="open">登录</button></div></div>';
-    if (!tenant) return '<div class="card"><h2>七步任务</h2><p class="sub">当前入口没有配置医院租户。请用 ?tenant=&lt;tenant_id&gt; 打开，或在医院配置里加 tid。</p></div>';
-    if (typeof ACCESS_TOKEN !== 'string' || !ACCESS_TOKEN) return '<div class="card"><h2>七步任务</h2><p class="sub">七步任务需要医院发放的患者码。请扫医院提供的二维码重新进入；没有患者码时可先使用本机档案和助手。</p></div>';
+    if (!CARE_AUTH.token) return '<div class="card"><h2>七步任务</h2><p class="sub">登录后可匹配医院七步任务，本机档案不会上传。</p><div class="bar"><button class="btn" data-care="open">登录</button></div></div>';
+    if (!tenant) return '<div class="card"><h2>七步任务</h2><p class="sub">当前入口未配置医院租户（?tenant=&lt;tenant_id&gt;）。</p></div>';
+    if (typeof ACCESS_TOKEN !== 'string' || !ACCESS_TOKEN) return '<div class="card"><h2>七步任务</h2><p class="sub">需扫描医院发放的患者码进入；当前可正常使用本机档案与 AI 陪诊。</p></div>';
     const t = CARE_UI.task;
     if (t) {
         const done = t.status === 'completed';
         const serviceName = (t.service && t.service.name) || '医院服务';
-        return '<div class="card"><h2>七步任务 · ' + esc(serviceName) + '</h2><p class="sub">任务 ' + esc(t.task_id) + ' · 已完成 ' + esc(t.completed_steps) + '/7' + (done ? ' · 已完成' : ' · 当前第 ' + esc(t.current_step) + ' 步') + '</p>' +
-            '<div class="care-meta"><span class="tag">' + (done ? '已完成' : '进行中') + '</span><span class="tag">目录 ' + esc(t.catalog_version) + '</span></div>' +
+        return '<div class="card"><h2>七步任务 · ' + esc(serviceName) + '</h2><p class="sub">' + (done ? '已完成' : '进行中 · 第 ' + esc(t.current_step) + '/7 步') + ' · 已完成 ' + esc(t.completed_steps) + '/7 · 目录 ' + esc(t.catalog_version) + '</p>' +
             careTaskStepsHtml(t) +
             '<div class="bar">' + (done ? '' : '<button class="btn" data-care="advance"' + (CARE_UI.busy ? ' disabled' : '') + '>完成第 ' + esc(t.current_step) + ' 步</button>') +
             '<button class="ghost" data-care="refreshTask">刷新</button><button class="ghost" data-care="clearTask">结束任务</button></div>' +
-            '<p class="care-note">' + esc(CARE_UI.taskMsg || (done ? '七步已完成。如医院步骤有变化，请重新匹配。' : '每一步都需要患者确认后才能推进。')) + '</p></div>';
+            (CARE_UI.taskMsg ? '<p class="care-note">' + esc(CARE_UI.taskMsg) + '</p>' : '') + '</div>';
     }
     if (CARE_UI.match) {
         const m = CARE_UI.match;
         const list = Array.isArray(m.matches) ? m.matches : [];
-        return '<div class="card"><h2>匹配结果</h2><p class="sub">目录版本：' + esc(m.catalog_version || '') + ' · ' + list.length + ' 个服务</p>' +
+        return '<div class="card"><h2>匹配结果</h2><p class="sub">目录 ' + esc(m.catalog_version || '') + ' · ' + list.length + ' 个服务</p>' +
             (list.length ? list.map(function (x) {
                 const s = x.service || {};
                 const oids = Array.isArray(x.option_ids) ? x.option_ids.join(',') : '';
-                return '<div class="care-step"><b>' + esc(s.name || x.service_id) + '</b><small>' + esc(s.department || '') + (s.price ? ' · ' + esc(s.price) : '') + (Array.isArray(s.steps) ? ' · ' + s.steps.length + ' 步' : '') + '</small><div class="bar"><button class="btn" data-care="create" data-sid="' + esc(x.service_id) + '" data-cv="' + esc(m.catalog_version || '') + '" data-oids="' + esc(oids) + '"' + (CARE_UI.busy ? ' disabled' : '') + '>我已确认，开始七步任务</button></div></div>';
+                return '<div class="care-step"><b>' + esc(s.name || x.service_id) + '</b><small>' + esc(s.department || '') + (s.price ? ' · ' + esc(s.price) : '') + (Array.isArray(s.steps) ? ' · ' + s.steps.length + ' 步' : '') + '</small><div class="bar"><button class="btn" data-care="create" data-sid="' + esc(x.service_id) + '" data-cv="' + esc(m.catalog_version || '') + '" data-oids="' + esc(oids) + '"' + (CARE_UI.busy ? ' disabled' : '') + '>确认开始七步任务</button></div></div>';
             }).join('') : '<p class="care-note">没有匹配到服务，请检查服务选项 ID。</p>') +
             '<div class="bar"><button class="ghost" data-care="rematch">重新匹配</button></div>' +
-            '<p class="care-note">' + esc(CARE_UI.taskMsg || '创建任务前请确认医院提供的服务和步骤。') + '</p></div>';
+            (CARE_UI.taskMsg ? '<p class="care-note">' + esc(CARE_UI.taskMsg) + '</p>' : '') + '</div>';
     }
     const optMap = [];
     if (typeof HP !== 'undefined' && HP) {
@@ -5567,14 +5563,14 @@ function careTaskCard() {
     }
     const picked = String(CARE_UI.options || '').split(/[,，\s]+/).filter(Boolean);
     const chips = optMap.length
-        ? '<p class="sub">请选择您要办理的服务（由医院目录提供）：</p><div class="chips">' + optMap.map(function (o) {
+        ? '<p class="sub">选择需要办理的医院服务：</p><div class="chips">' + optMap.map(function (o) {
             return '<button class="chip" type="button" data-care="pickOpt" data-oid="' + esc(o.id) + '" aria-pressed="' + (picked.indexOf(o.id) >= 0) + '">' + esc(o.name) + '</button>';
         }).join('') + '</div>'
-        : '<p class="care-note">医院目录还没有提供可匹配的服务选项。请联系医院完善后再试。</p>';
-    return '<div class="card"><h2>七步任务</h2><p class="sub">选择医院提供的服务后，先看匹配结果，再由您确认开始。</p>' + chips +
-        (optMap.length ? '<details style="margin-top:8px"><summary class="sub">服务选项 ID（交付人员核对用）</summary><input id="careOpts" value="' + esc(CARE_UI.options) + '" placeholder="opt-001,opt-002"></details>' : '') +
+        : '<p class="care-note">医院目录暂未提供可选服务，请联系医院完善。</p>';
+    return '<div class="card"><h2>七步任务</h2>' + chips +
+        (optMap.length ? '<details style="margin-top:8px"><summary class="sub">服务选项 ID（核对用）</summary><input id="careOpts" value="' + esc(CARE_UI.options) + '" placeholder="opt-001,opt-002"></details>' : '') +
         '<div class="bar"><button class="btn" data-care="match"' + (CARE_UI.busy || !picked.length ? ' disabled' : '') + '>匹配医院服务</button></div>' +
-        '<p class="care-note">' + esc(CARE_UI.taskMsg || ('医院租户：' + tenant + '。所选服务只用于匹配医院公布的流程。')) + '</p></div>';
+        '<p class="care-note">' + esc(CARE_UI.taskMsg || ('医院：' + tenant + ' · 匹配结果确认后再开始任务')) + '</p></div>';
 }
 const CARE_GROUPS = [['前台与患者服务', ['R5', 'R1']], ['商务与交付', ['R2', 'R3']], ['质量与合规', ['R4', 'R6']]];
 function careRoleBtn(r, role) {
@@ -5585,19 +5581,20 @@ function careView() {
     const role = careRole(staff ? CARE_UI.role : 'R1'), list = CARE_UI.chat[role.id] || [], draft = CARE_UI.drafts[role.id] || '';
     let chat = list.length ? list.map(function (m) {
         return '<div class="care-msg ' + (m.role === 'user' ? 'me' : m.role === 'error' ? 'err' : 'ai') + '">' + esc(m.content) + '</div>';
-    }).join('') : '<p class="care-note">' + (staff ? '还没有对话。可以先用下面的常用问题。' : '还没有对话。可以把就诊资料、想问医生的问题放到这里。') + '</p>';
+    }).join('') : '<p class="care-note">' + (staff ? '暂无对话，可点击下方填入常用问题。' : '暂无对话，可输入想咨询的就诊准备或复诊问题。') + '</p>';
     const deck = staff
-        ? '<div class="card care-deck"><h2>院方工作台</h2><p class="sub">医院：' + esc(tenant || '未配置') + ' · 账号：' + esc(CARE_AUTH.user) + '</p>' +
-            '<p class="care-note">按岗位选择助手，共用同一份医院目录和七步任务。</p>' +
+        ? '<div class="card care-deck"><h2>院方工作台</h2><p class="sub">' + esc(tenant || '未配置') + ' · ' + esc(CARE_AUTH.user) + '</p>' +
             CARE_GROUPS.map(function (g) {
                 return '<p class="care-gl">' + g[0] + '</p><div class="care-role-grid">' + g[1].map(function (id) { return careRoleBtn(careRole(id), role); }).join('') + '</div>';
             }).join('') + '</div>'
-        : '<div class="card care-deck" onclick="var _i=document.getElementById(\'careInput\');if(_i){_i.focus();}var _c=document.getElementById(\'careChat\');if(_c){_c.scrollIntoView({behavior:\'smooth\',block:\'center\'});}" style="cursor:pointer" title="点击进入对话"><h2>AI 陪诊助手</h2><p class="sub">医院：' + esc(tenant || '未配置') + ' · 账号：' + esc(CARE_AUTH.user) + '</p>' +
-            '<p class="care-note">只做资料整理、复诊准备和沟通准备；不诊断、不推荐用药。点此卡片直接开始对话。</p></div>';
+        : '';
+    const cardHead = staff
+        ? '<h2>' + esc(role.name) + ' <small>' + role.id + ' · ' + role.code + '</small></h2><p class="sub">' + esc(role.desc) + '</p>'
+        : '<div class="tlh" style="margin-bottom:4px"><h2 style="margin:0">AI 陪诊助手</h2><span class="sub">' + esc(tenant || '默认') + ' · ' + esc(CARE_AUTH.user) + '</span></div><p class="sub">资料整理 · 复诊准备 · 沟通要点（不诊断、不替代医生）</p>';
     return '<div class="bar"><button class="ghost" data-care="home">‹ 返回首页</button><button class="ghost" data-care="logout">退出登录</button></div>' + deck +
-        '<div class="card"><h2>' + esc(role.name) + ' <small>' + role.id + ' · ' + role.code + '</small></h2><p class="sub">' + esc(role.desc) + '</p>' +
-        '<div class="care-chat" id="careChat">' + chat + '</div><label for="careInput">问 ' + esc(role.name) + '</label>' +
-        '<textarea id="careInput" rows="3" placeholder="' + esc(role.ex) + '">' + esc(draft) + '</textarea>' +
+        '<div class="card">' + cardHead +
+        '<div class="care-chat" id="careChat">' + chat + '</div>' +
+        '<textarea id="careInput" rows="3" aria-label="输入问题" placeholder="' + esc(role.ex) + '">' + esc(draft) + '</textarea>' +
         '<div class="bar"><button class="ghost" data-care="useExample">填入常用问题</button><button class="ghost" data-care="clearChat">清空对话</button>' +
         '<button class="btn" data-care="send"' + (CARE_UI.busy ? ' disabled' : '') + '>' + (CARE_UI.busy ? '处理中…' : '发送') + '</button></div></div>' + careTaskCard();
 }
