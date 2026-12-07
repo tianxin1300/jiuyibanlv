@@ -1,4 +1,4 @@
-name: Opencode
+name: Claude Code
 
 on:
   issue_comment:
@@ -7,23 +7,21 @@ on:
     types: [opened]
 
 jobs:
-  opencode:
+  claude:
     runs-on: ubuntu-latest
     permissions:
       contents: write
       pull-requests: write
       issues: write
       id-token: write
-
-
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Run Opencode
-        uses: sst/opencode/github@latest
+      - name: Run Claude Code
+        uses: anthropics/claude-code-action@v1
         with:
-          model: openrouter/particle-ai/particle-1:free
+          anthropic_api_key: ${{ secrets.OPENROUTER_API_KEY }}
+          claude_args: '--model particle-ai/particle-1:free'
         env:
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ANTHROPIC_BASE_URL: https://openrouter.ai/api/v1
