@@ -76,9 +76,10 @@
   function openVoice(onFinal) {
     if (!SR) { alert("这个浏览器不支持语音识别。请用 Safari（iPhone/iPad）或最新版 Chrome / Edge 打开本页。"); return; }
     if (document.getElementById("caVoiceModal")) return;
+    injectStyle();
     var o = document.createElement("div"); o.id = "caVoiceModal";
-    o.style.cssText = "position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:9000;display:flex;align-items:center;justify-content:center;padding:20px";
-    o.innerHTML = '<div style="background:#fff;border-radius:16px;padding:20px;max-width:420px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.3)"><b style="font-size:16px">语音输入</b><p style="font-size:13px;color:#64748b;margin:6px 0 12px;line-height:1.6">点「开始说话」，说完点「停止」，识别出的文字会填到输入框。识别由浏览器完成，本站不上传你的录音。</p><div id="caVoiceTx" style="min-height:64px;padding:10px;border:1px solid #e2e8f0;border-radius:10px;font-size:14px;color:#0f172a;background:#f8fafc">（还没开始）</div><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button id="caVoiceNo" style="border:1px solid #cbd5e1;background:#fff;color:#334155;border-radius:10px;padding:8px 16px;cursor:pointer;font:inherit">取消</button><button id="caVoiceGo" style="border:0;background:var(--accent,#2563eb);color:#fff;border-radius:10px;padding:8px 18px;cursor:pointer;font:inherit;font-weight:600">开始说话</button></div></div>';
+    if (isBackOffice) o.className = "ca-vm-light";
+    o.innerHTML = '<div class="ca-vm-card"><b class="ca-vm-title">语音输入</b><p class="ca-vm-sub">点「开始说话」，说完点「停止」，识别出的文字会填到输入框。识别由浏览器完成，本站不上传你的录音。</p><div id="caVoiceTx">（还没开始）</div><div class="ca-vm-acts"><button id="caVoiceNo" type="button">取消</button><button id="caVoiceGo" type="button">开始说话</button></div></div>';
     document.body.appendChild(o);
     var tx = o.querySelector("#caVoiceTx"), go = o.querySelector("#caVoiceGo"), rec = null, finalTxt = "", started = false;
     var close = function () { try { rec && rec.abort(); } catch (e) {} o.remove(); };
@@ -88,11 +89,11 @@
       finalTxt = "";
       try { rec = new SR(); } catch (e) { tx.textContent = "无法启动：" + (e.message || e); return; }
       rec.lang = "zh-CN"; rec.interimResults = true; rec.continuous = true; rec.maxAlternatives = 1;
-      rec.onstart = function () { started = true; tx.innerHTML = '<span style="color:#2563eb">● 正在听，请说话…</span>'; go.textContent = "停止"; };
+      rec.onstart = function () { started = true; tx.classList.add("on"); tx.innerHTML = '<span class="ca-vm-live">● 正在听，请说话…</span>'; go.textContent = "停止"; };
       rec.onresult = function (ev) { var inter = ""; for (var i = ev.resultIndex; i < ev.results.length; i++) { var r = ev.results[i]; if (r.isFinal) finalTxt += r[0].transcript; else inter += r[0].transcript; } tx.textContent = (finalTxt + inter) || "…"; };
-      rec.onerror = function (ev) { started = false; go.textContent = "开始说话"; tx.innerHTML = '<span style="color:#dc2626">识别出错：' + (ev.error || "未知") + '。请检查麦克风权限后重试。</span>'; try { rec.stop(); } catch (e) {} };
+      rec.onerror = function (ev) { started = false; tx.classList.remove("on"); go.textContent = "开始说话"; tx.innerHTML = '<span class="ca-vm-err">识别出错：' + (ev.error || "未知") + '。请检查麦克风权限后重试。</span>'; try { rec.stop(); } catch (e) {} };
       rec.onend = function () {
-        started = false; go.textContent = "开始说话";
+        started = false; tx.classList.remove("on"); go.textContent = "开始说话";
         if (finalTxt.trim()) { onFinal(finalTxt.trim()); close(); }
       };
       try { rec.start(); } catch (e) { tx.textContent = "启动失败：" + (e.message || e); }
@@ -194,6 +195,27 @@
       "#caRemPanel .rm-del{border:1px solid rgba(255,120,120,.35);background:rgba(255,90,90,.12);color:#ffb3ab}",
       "#caRemPanel .rm-empty{color:#8f9cd6;font-size:13px;padding:16px 0;text-align:center}",
       "#caRemPanel .rm-ft{font-size:11px;color:#7f8cc4;margin-top:10px;line-height:1.55}",
+      "#caVoiceModal{position:fixed;inset:0;background:rgba(2,4,28,.62);z-index:9000;display:flex;align-items:center;justify-content:center;padding:20px;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}",
+      "#caVoiceModal .ca-vm-card{background:linear-gradient(160deg,rgba(22,34,118,.97),rgba(10,16,70,.97));color:#e9edff;border:1px solid rgba(150,166,255,.3);border-radius:18px;padding:20px;max-width:420px;width:100%;box-shadow:0 30px 80px -30px rgba(0,0,40,.9);color-scheme:dark}",
+      "#caVoiceModal .ca-vm-title{display:block;font-size:17px;font-weight:650;color:#f2f4ff}",
+      "#caVoiceModal .ca-vm-sub{font-size:13px;color:#aab6e8;margin:6px 0 12px;line-height:1.6}",
+      "#caVoiceTx{min-height:64px;padding:10px 12px;border:1px solid rgba(150,166,255,.28);border-radius:12px;font-size:14.5px;line-height:1.6;color:#eef1ff;background:rgba(4,9,50,.6);white-space:pre-wrap;word-break:break-word}",
+      "#caVoiceTx.on{border-color:#8aa2ff}",
+      "#caVoiceModal .ca-vm-live{color:#9db1ff;font-weight:600}",
+      "#caVoiceModal .ca-vm-err{color:#ff9d93}",
+      "#caVoiceModal .ca-vm-acts{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}",
+      "#caVoiceNo{border:1px solid rgba(160,176,255,.28);background:rgba(255,255,255,.06);color:#dfe5ff;border-radius:12px;padding:9px 16px;min-height:40px;cursor:pointer;font:inherit;font-weight:600}",
+      "#caVoiceGo{border:0;background:linear-gradient(135deg,#4f6bff,#8a5cff);color:#fff;border-radius:12px;padding:9px 18px;min-height:40px;cursor:pointer;font:inherit;font-weight:600;box-shadow:0 8px 22px -10px rgba(110,110,255,.9)}",
+      "#caVoiceModal.ca-vm-light{background:rgba(15,23,42,.55)}",
+      "#caVoiceModal.ca-vm-light .ca-vm-card{background:#fff;color:#0f172a;border:1px solid rgba(70,95,200,.2);box-shadow:0 20px 60px rgba(0,0,0,.3);color-scheme:light}",
+      "#caVoiceModal.ca-vm-light .ca-vm-title{color:#0f172a}",
+      "#caVoiceModal.ca-vm-light .ca-vm-sub{color:#64748b}",
+      "#caVoiceModal.ca-vm-light #caVoiceTx{border-color:#e2e8f0;color:#0f172a;background:#f8fafc}",
+      "#caVoiceModal.ca-vm-light #caVoiceTx.on{border-color:#5b7cff}",
+      "#caVoiceModal.ca-vm-light .ca-vm-live{color:#2563eb}",
+      "#caVoiceModal.ca-vm-light .ca-vm-err{color:#dc2626}",
+      "#caVoiceModal.ca-vm-light #caVoiceNo{border-color:#cbd5e1;background:#fff;color:#334155}",
+      "#caVoiceModal.ca-vm-light #caVoiceGo{background:var(--accent,#2563eb);box-shadow:none}",
       "@media (prefers-color-scheme:light){",
       "#caBell{background:rgba(255,255,255,.9);border-color:rgba(70,95,200,.3);color:#3f59e6}",
       "#caBell.has{color:#2f46c8;border-color:#5b7cff;box-shadow:0 0 0 3px rgba(91,124,255,.16),0 6px 18px -8px rgba(80,100,255,.6)}",
@@ -209,6 +231,15 @@
       "#caRemPanel .rm-it{border-bottom-color:rgba(70,95,200,.14)}",
       "#caRemPanel .rm-ok{background:#fff;border-color:rgba(70,95,200,.3);color:#2b3677}",
       "#caRemPanel .rm-del{background:rgba(230,70,70,.08);border-color:rgba(230,70,70,.35);color:#c23a31}",
+      "#caVoiceModal{background:rgba(30,40,100,.38)}",
+      "#caVoiceModal .ca-vm-card{background:#fff;color:#1b2456;border:1px solid rgba(70,95,200,.24);box-shadow:0 30px 70px -30px rgba(30,45,140,.5);color-scheme:light}",
+      "#caVoiceModal .ca-vm-title{color:#1b2456}",
+      "#caVoiceModal .ca-vm-sub{color:#5a6794}",
+      "#caVoiceTx{border-color:rgba(70,95,200,.28);color:#1b2456;background:#f6f8ff}",
+      "#caVoiceTx.on{border-color:#5b7cff}",
+      "#caVoiceModal .ca-vm-live{color:#2f46c8}",
+      "#caVoiceModal .ca-vm-err{color:#c23a31}",
+      "#caVoiceNo{border-color:rgba(70,95,200,.3);background:#fff;color:#2b3677}",
       ".ca-flash{background:#fff!important;color:#1b2456!important;border-color:rgba(70,95,200,.3)!important;box-shadow:0 16px 40px -14px rgba(30,45,140,.5)!important}",
       "}"
     ].join("\n");
