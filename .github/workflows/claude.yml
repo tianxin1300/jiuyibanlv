@@ -1,9 +1,11 @@
 name: Claude Code
+
 on:
   issue_comment:
     types: [created]
   issues:
     types: [opened]
+
 jobs:
   claude:
     runs-on: ubuntu-latest
@@ -13,12 +15,22 @@ jobs:
       issues: write
       id-token: write
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Start Proxy
+        run: |
+          npm install -g @musistudio/claude-code-proxy
+          claude-code-proxy --port 8082 &
+          sleep 5
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+
       - name: Run Claude Code
         uses: anthropics/claude-code-action@v1
         with:
-          anthropic_api_key: ${{ secrets.OPENROUTER_API_KEY }}
+          anthropic_api_key: dummy-key
           claude_args: '--model particle-ai/particle-1:free'
         env:
-          ANTHROPIC_BASE_URL: https://openrouter.ai/api/v1
+          ANTHROPIC_BASE_URL: http://localhost:8082
+          ANTHROPIC_AUTH_TOKEN: ${{ secrets.OPENROUTER_API_KEY }}
