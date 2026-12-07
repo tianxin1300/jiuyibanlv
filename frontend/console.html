@@ -444,7 +444,7 @@ tr:last-child td{border-bottom:0}
           <div class="ledger-form">
             <div><label for="accessTenant">医院（可选择或输入 tenant_id）</label><input id="accessTenant" list="tenantOptions" placeholder="如 hosp-demo-001"></div>
             <div><label for="accessPlan">有效期方案</label><select id="accessPlan"><option value="trial7">试用 7 天</option><option value="quarter">3 个月</option><option value="year">年约 1 年</option></select></div>
-            <div><label for="accessTier">版本档位</label><select id="accessTier"><option value="up">智能版（含 AI 智能端）</option><option value="basic">通用版（全功能·无智能端）</option></select></div>
+            <div><label for="accessTier">版本档位</label><select id="accessTier"><option value="basic" selected>通用版（全功能·无智能端）</option><option value="up">智能版（含 AI 智能端）</option></select></div>
             <button id="accessGenerate" class="btn" type="button">生成患者二维码</button>
           </div>
           <p id="accessMsg" class="msg" role="status"></p>
@@ -795,7 +795,7 @@ tr:last-child td{border-bottom:0}
     } else fallbackCopy(text);
   }
   function generateAccess() {
-    var body = { tenant_id: $('accessTenant').value.trim(), plan: $('accessPlan').value, tier: $('accessTier') ? $('accessTier').value : 'up' };
+    var body = { tenant_id: $('accessTenant').value.trim(), plan: $('accessPlan').value, tier: $('accessTier') ? $('accessTier').value : 'basic' };
     if (!body.tenant_id) { setLedgerMsg('accessMsg', '请选择或输入 tenant_id', false); return; }
     $('accessGenerate').disabled = true; setLedgerMsg('accessMsg', '');
     api('/api/admin/access', { method: 'POST', body: JSON.stringify(body) }).then(function (r) {

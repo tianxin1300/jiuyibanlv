@@ -17,7 +17,7 @@ frontend/        静态站点（患者端 + 配置生成器）
   img/           医院图片：img/<医院代号>/xxx.jpg
 worker.js        就医版后端（Cloudflare Worker，AI 网关 + 分享/翻译/提醒等）
 wrangler.toml    后端部署配置模板（未执行任何部署）
-templates/       配置录入模板（基础版 / 升级版）
+templates/       配置录入模板（通用版 / 智能版）
 docs/            项目说明与更新日志
 dist/            交付 / 构建产物（不纳入版本管理）
 ```

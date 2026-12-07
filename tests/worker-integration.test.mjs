@@ -321,7 +321,12 @@ test("前后端分离只维护一个公开后端地址，可切换阿里云或�
   const read = (name) => readFile(new URL("../" + name, import.meta.url), "utf8");
   const config = await read("frontend/deploy-config.js");
   const pages = await Promise.all(["frontend/index.html", "frontend/staff.html", "frontend/console.html"].map(read));
-  const templates = await Promise.all(["templates/配置模板_基础版.json", "templates/配置模板_升级版.json"].map(read));
+  const templates = await Promise.all([
+    "templates/配置模板_基础版.json",
+    "templates/配置模板_升级版.json",
+    "templates/配置模板_通用版.json",
+    "templates/配置模板_智能版.json"
+  ].map(read));
 
   assert.equal((config.match(/https:\/\//g) || []).length, 1);
   for (const page of pages) {

@@ -3044,6 +3044,11 @@ function aiView(p) {
 </div>`;
 }
 async function aiCall(txt) {
+    if (isBasicTier()) {
+        if (typeof toastMsg === 'function') toastMsg('当前医院为通用版，不含 AI 智能端');
+        S.chatBusy = 0;
+        return;
+    }
     const base = String(typeof AI_BASE === 'string' ? AI_BASE : '').replace(/\/+$/, '');
     const p = cur(), who = (p && p.id) || 'web';
     let out;
@@ -5437,6 +5442,9 @@ async function careApi(path, options) {
     return { status: r.status, ok: r.ok, data: data };
 }
 async function carePatientStream(payload) {
+    if (isBasicTier()) {
+        return { status: 403, ok: false, data: { msg: '当前医院为通用版，不含 AI 智能端' } };
+    }
     const r = await fetch(CARE_API_BASE + '/api/ai/chat', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(Object.assign({}, payload, { access: ACCESS_TOKEN, tenant_id: careTenant(), stream: true }))
