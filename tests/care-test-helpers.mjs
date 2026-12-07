@@ -52,7 +52,7 @@ export class MemoryStorage {
   }
 }
 
-export function makeService(serviceId) {
+export function makeService(serviceId, overrides = {}) {
   return {
     service_id: serviceId,
     name: "服务" + serviceId,
@@ -70,7 +70,8 @@ export function makeService(serviceId) {
       time: "待确认",
       location: "待确认",
       official_url: ""
-    }))
+    })),
+    ...overrides
   };
 }
 

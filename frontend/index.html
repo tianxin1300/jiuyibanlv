@@ -2550,7 +2550,7 @@ function view() {
     if (CFG_ERR && !S.skipCfg) { a.innerHTML = '<div class="card"><h2>这个入口暂时无法打开</h2><p class="sub">' + (CFG_EXP ? '这个演示链接已到期（演示有效期已过）。' : '没有读取到这个入口的配置（入口代号：' + esc(HP_KEY) + '）。可能是演示链接已到期、链接不完整，或网络不稳定。') + '请联系提供这个链接的人获取新的链接。您的个人资料没有受影响。</p><button class="btn" onclick="S.skipCfg=1;view()">先使用我的个人档案</button></div>'; return; }
     const showHead = S.view === 'home' && !S.profiles.length;
     let h = (showHead ? `<h1>${lgImg(30)}就医伴侣${HP ? '<small style="font-size:14px;color:var(--mute);font-weight:400"> · ' + esc(HP.n) + '</small>' : ''}</h1><p class="sub" style="margin:0 0 12px">个人就诊资料本机整理工具 · 非医院电子病历</p>` : '') + banners();
-    if (S.view === 'care' && typeof careView === 'function')
+    if (S.view === 'care' && !isBasicTier() && typeof careView === 'function')
         h += careView();
     else if (S.view === 'bk')
         h += backBar() + bkView();
@@ -2576,7 +2576,7 @@ ${d.disease === 'tumor' ? `<label>肿瘤类型</label><div style="display:flex;f
         if (!p)
             h += `<div class="card empty"><h2>还没有档案</h2><p class="sub">选择就诊科室或专科病种，资料仅保存在本机。</p><div class="row"><button class="btn" data-act="new">新建档案</button><button class="ghost" data-act="demo">载入试用数据</button><button class="ghost" data-act="bk">从备份恢复</button></div></div>` + (typeof careEntryCard === 'function' ? careEntryCard() : '') + hospitalZone() + hubData() + homeDemo();
         else
-            h += `<div class="pnav" style="--c:${COL[p.disease]}"><div class="phd"><button class="back" data-act="home" aria-label="返回全部档案">‹ 返回</button><b class="pname">${esc(label(p))}</b></div>` + tabs() + `</div>` + (S.tab === "tl" ? tlView(p) : S.tab === "mx" ? mxView(p) : S.tab === "sm" ? smView(p) : S.tab === "ai" ? aiView(p) : visitFlowCard(p, flowVisit(p)) + `<div class="card hd" style="--c:${COL[p.disease]}"><h2>档案信息</h2><label>下次复诊日期（可选）</label><div class="row"><input type="date" data-k="nvd" value="${esc(p.data.nvd || '')}" aria-label="下次复诊日期"><button class="ghost" data-act="tics" data-pid="${p.id}" data-v="1">下载日历文件</button></div><p class="sub">设定后将在复诊前 14 天开启准备清单。</p><label>成员称呼</label><input data-mem="1" value="${esc(p.member)}">${secs(p)}${medsView(p)}<div class="bar"><span class="saved" id="sv">修改会自动保存在本机</span>${more('<button class="ghost del" data-act="del">删除档案</button>')}</div></div>`);
+            h += `<div class="pnav" style="--c:${COL[p.disease]}"><div class="phd"><button class="back" data-act="home" aria-label="返回全部档案">‹ 返回</button><b class="pname">${esc(label(p))}</b></div>` + tabs() + `</div>` + (S.tab === "tl" ? tlView(p) : S.tab === "mx" ? mxView(p) : S.tab === "sm" ? smView(p) : S.tab === "ai" && !isBasicTier() ? aiView(p) : visitFlowCard(p, flowVisit(p)) + `<div class="card hd" style="--c:${COL[p.disease]}"><h2>档案信息</h2><label>下次复诊日期（可选）</label><div class="row"><input type="date" data-k="nvd" value="${esc(p.data.nvd || '')}" aria-label="下次复诊日期"><button class="ghost" data-act="tics" data-pid="${p.id}" data-v="1">下载日历文件</button></div><p class="sub">设定后将在复诊前 14 天开启准备清单。</p><label>成员称呼</label><input data-mem="1" value="${esc(p.member)}">${secs(p)}${medsView(p)}<div class="bar"><span class="saved" id="sv">修改会自动保存在本机</span>${more('<button class="ghost del" data-act="del">删除档案</button>')}</div></div>`);
     }
     h += foot();
     a.innerHTML = h;
@@ -2602,8 +2602,9 @@ const iput = async (k, b) => { const d = await idb(); return new Promise((s, j) 
 const iget = async (k) => { const d = await idb(); return new Promise((s, j) => { const q = d.transaction('i').objectStore('i').get(k); q.onsuccess = () => s(q.result); q.onerror = () => j(q.error); }); };
 const idel = k => idb().then(d => d.transaction('i', 'readwrite').objectStore('i').delete(k)).catch(() => { });
 const idelw = async (k) => { const d = await idb(); return new Promise((s, j) => { const t = d.transaction('i', 'readwrite'); t.objectStore('i').delete(k); t.oncomplete = s; t.onerror = () => j(t.error); t.onabort = () => j(t.error); }); };
-const tabs = () => `<nav class="tabs" aria-label="档案栏目">${[['info', '档案', '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3h6v3H9zM8.5 11h7M8.5 15h5"/></svg>'], ['tl', '时间线', '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>'], ['mx', '指标', '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v16h16"/><path d="M7 15l4-4 3 3 5-6"/></svg>'], ['sm', '摘要', '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>'], ['ai', '助手', '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a4 4 0 0 0-4 4v1a7 7 0 1 0 8 0V7a4 4 0 0 0-4-4z"/><path d="M9 11h.01M15 11h.01M9.5 15a3 3 0 0 0 5 0"/></svg>']].map(t => `<button class="tab" aria-pressed="${S.tab === t[0]}" data-act="tab" data-t="${t[0]}"><span class="ti" aria-hidden="true">${t[2]}</span><span class="tl">${t[1]}</span></button>`).join('')}</nav>`;
-const APP_VER = '2026.11.40';
+const isBasicTier = () => typeof HP !== 'undefined' && !!HP && HP.tier === 'basic';
+const tabs = () => `<nav class="tabs" aria-label="档案栏目">${[['info', '档案', '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3h6v3H9zM8.5 11h7M8.5 15h5"/></svg>'], ['tl', '时间线', '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>'], ['mx', '指标', '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v16h16"/><path d="M7 15l4-4 3 3 5-6"/></svg>'], ['sm', '摘要', '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>'], ...(isBasicTier() ? [] : [['ai', '助手', '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a4 4 0 0 0-4 4v1a7 7 0 1 0 8 0V7a4 4 0 0 0-4-4z"/><path d="M9 11h.01M15 11h.01M9.5 15a3 3 0 0 0 5 0"/></svg>']])].map(t => `<button class="tab" aria-pressed="${S.tab === t[0]}" data-act="tab" data-t="${t[0]}"><span class="ti" aria-hidden="true">${t[2]}</span><span class="tl">${t[1]}</span></button>`).join('')}</nav>`;
+const APP_VER = '2026.11.42';
 const CC_SYM = ['发烧 / 怕冷', '咳嗽 / 咳痰', '头痛 / 头晕', '心慌 / 心悸', '肚子痛 / 胃不舒服', '拉肚子 / 便秘 / 恶心呕吐', '尿频 / 尿痛 / 血尿', '血压 / 血糖问题', '失眠 / 情绪差 / 记性差', '伤口 / 肿块', '腰腿痛 / 关节痛 / 脖子痛', '摔伤 / 扭伤', '牙痛 / 牙龈出血 / 口腔溃疡', '皮疹 / 瘙痒', '看东西模糊 / 眼红 / 眼痛', '耳鸣 / 听力下降 / 鼻塞 / 咽痛', '月经问题 / 备孕', '孩子不舒服', '常规体检 / 带着已有的检查报告', '想看中医 / 调理身体'];
 const CC_DUR = ['今天刚出现', '两三天内', '一周左右', '一个月内', '几个月了', '半年以上', '长期反复'];
 const CC_SEV = ['轻微，不影响生活', '有点难受，能忍', '比较难受，影响睡觉/吃饭', '很难受'];
@@ -3403,7 +3404,7 @@ function hQuick(cp) {
     };
     return `<nav class="qgrid" aria-label="常用操作"><button class="qbtn" data-act="tab" data-t="tl"><span class="qico">${ic.add}</span><b>记录就诊</b><small>${tlN} 条记录</small></button><button class="qbtn" data-act="tab" data-t="tl"><span class="qico">${ic.img}</span><b>报告图片</b><small>${imgN} 张</small></button><button class="qbtn" data-act="tab" data-t="info"><span class="qico">${ic.pill}</span><b>我的用药</b><small>${medN} 种在用</small></button><button class="qbtn" data-act="tab" data-t="mx"><span class="qico">${ic.chart}</span><b>指标趋势</b><small>${mxN} 项</small></button></nav>`;
 }
-const hAI = () => `<button class="airow" data-care="open"><span class="airo">AI</span><span class="airt"><b>AI 陪诊助手</b><small>整理资料 · 复诊准备 · 沟通问题</small></span><span class="airc">${I_RIGHT}</span></button>`;
+const hAI = () => isBasicTier() ? '' : `<button class="airow" data-care="open"><span class="airo">AI</span><span class="airt"><b>AI 陪诊助手</b><small>整理资料 · 复诊准备 · 沟通问题</small></span><span class="airc">${I_RIGHT}</span></button>`;
 function hOverview(cp) {
     const ms = (cp.mx || []).map(m => ({ m, pt: hlastPt(m) })).filter(x => x.pt).slice(0, 2);
     if (!ms.length) return '';
@@ -5194,7 +5195,7 @@ async function loadHospitalAccess() {
         const clean = cfgClean(d.config), x = JSON.stringify(d.config || null);
         if (!clean || !d.subscription || !Number(d.expires_at) || !Number(d.subscription.expires_at)) throw new Error('bad_access_config');
         sessionStorage.setItem('companion.accesscfg.' + ACCESS_TOKEN, JSON.stringify({ t: Date.now(), x, access_exp: Number(d.expires_at), sub_exp: Number(d.subscription.expires_at) }));
-        const changed = !HP || !!ACCESS_LOCK || !!ACCESS_ERROR || CFG_ERR || String(HP.ver || '') !== String(clean.ver || '');
+        const changed = !HP || !!ACCESS_LOCK || !!ACCESS_ERROR || CFG_ERR || String(HP.ver || '') !== String(clean.ver || '') || String((HP && HP.tier) || 'up') !== String(clean.tier || 'up');
         ACCESS_LOCK = ''; ACCESS_ERROR = ''; CFG_LOAD = false; CFG_ERR = false;
         if (changed) location.reload();
     } catch (e) {
@@ -5620,6 +5621,10 @@ document.addEventListener('click', async function (e) {
     if (!b) return;
     const act = b.getAttribute('data-care');
     e.preventDefault();
+    if (act === 'open' && isBasicTier()) {
+        if (typeof toastMsg === 'function') toastMsg('当前医院为通用版，不含 AI 智能端');
+        return;
+    }
     if (act === 'open' && !CARE_AUTH.token) {
         const g = document.getElementById('authGate'); if (g) g.hidden = false;
         careAuthShowForm('login');

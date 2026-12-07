@@ -433,17 +433,18 @@ tr:last-child td{border-bottom:0}
 
       <section class="panel" id="panel-tenants">
         <div class="panel-hd"><h2>医院列表</h2></div>
-        <div class="tw"><table><thead><tr><th>tenant_id</th><th>订阅状态</th><th>方案</th><th>到期时间</th><th>患者二维码</th><th>续费二维码</th><th>旧 Token</th><th>医院目录</th></tr></thead><tbody id="tbTenants"></tbody></table></div>
+        <div class="tw"><table><thead><tr><th>tenant_id</th><th>版本档位</th><th>订阅状态</th><th>方案</th><th>到期时间</th><th>患者二维码</th><th>续费二维码</th><th>旧 Token</th><th>医院目录</th></tr></thead><tbody id="tbTenants"></tbody></table></div>
         <div id="emptyTenants" class="empty" hidden>还没有医院数据</div>
       </section>
 
       <section class="panel" id="panel-access" hidden>
         <div class="panel-hd"><h2>患者有效期二维码</h2></div>
         <div class="ledger">
-          <p class="hint">仅用于患者有效期访问，与医院续费二维码严格分开。同院发新码将自动撤销旧 active 码；价格口径待确认。</p>
+          <p class="hint">仅用于患者有效期访问，与医院续费二维码严格分开。同院发新码将自动撤销旧 active 码；生成时可同步设定医院版本档位（通用版无智能端 / 智能版含 AI 智能端）。</p>
           <div class="ledger-form">
             <div><label for="accessTenant">医院（可选择或输入 tenant_id）</label><input id="accessTenant" list="tenantOptions" placeholder="如 hosp-demo-001"></div>
             <div><label for="accessPlan">有效期方案</label><select id="accessPlan"><option value="trial7">试用 7 天</option><option value="quarter">3 个月</option><option value="year">年约 1 年</option></select></div>
+            <div><label for="accessTier">版本档位</label><select id="accessTier"><option value="up">智能版（含 AI 智能端）</option><option value="basic">通用版（全功能·无智能端）</option></select></div>
             <button id="accessGenerate" class="btn" type="button">生成患者二维码</button>
           </div>
           <p id="accessMsg" class="msg" role="status"></p>
@@ -518,9 +519,25 @@ tr:last-child td{border-bottom:0}
       </section>
 
       <section class="panel" id="panel-audit" hidden>
-        <div class="panel-hd"><h2>审计日志</h2></div>
-        <div class="tw"><table><thead><tr><th>时间</th><th>操作</th><th>对象</th><th>IP</th></tr></thead><tbody id="tbAudit"></tbody></table></div>
-        <div id="emptyAudit" class="empty" hidden>还没有审计记录</div>
+        <div class="panel-hd">
+          <h2>审计日志</h2>
+          <div class="action-row" style="margin:0">
+            <button id="auditPrune" class="btn ghost small" type="button">清理无效/登录冗余</button>
+          </div>
+        </div>
+        <div class="ledger">
+          <div class="search-row" style="margin-bottom:10px">
+            <input id="auditSearch" placeholder="按操作、医院 tenant_id 或 IP 筛选">
+            <select id="auditFilter" style="width:auto;min-width:136px">
+              <option value="ops">业务操作（推荐）</option>
+              <option value="all">全部有效记录</option>
+              <option value="auth">仅登录 / 退出</option>
+            </select>
+          </div>
+          <p id="auditMsg" class="msg" role="status" style="margin:0"></p>
+        </div>
+        <div class="tw"><table><thead><tr><th>时间</th><th>操作</th><th>对象与详情</th><th>IP</th></tr></thead><tbody id="tbAudit"></tbody></table></div>
+        <div id="emptyAudit" class="empty" hidden>暂无匹配的审计记录</div>
       </section>
 
       <section class="panel" id="panel-backups" hidden>
@@ -690,16 +707,43 @@ tr:last-child td{border-bottom:0}
   function copyButton(url) {
     return url ? '<button class="btn ghost small" type="button" data-copy="' + esc(url) + '">复制链接</button>' : '—';
   }
+  var tenantTierMap = {};
+  function tierChip(tier) {
+    return tier === 'basic'
+      ? '<span class="chip warn">通用版（无智能端）</span>'
+      : '<span class="chip ok">智能版（含 AI）</span>';
+  }
   function renderTenants(rows) {
+    tenantTierMap = {};
     $('tenantOptions').innerHTML = rows.map(function (t) {
+      tenantTierMap[t.tenant_id] = t.tier === 'basic' ? 'basic' : 'up';
       return '<option value="' + esc(t.tenant_id) + '"></option>';
     }).join('');
     $('tbTenants').innerHTML = rows.map(function (t) {
       var subscription = t.subscription || {};
       var state = t.subscription_state || subscription.state || subscription.status;
-      return '<tr><td data-label="tenant_id" class="mono">' + esc(t.tenant_id) + '</td><td data-label="订阅状态">' + subscriptionChip(state) + '</td><td data-label="方案">' + esc(subscription.plan_label || subscription.plan || '—') + '</td><td data-label="到期时间">' + fmt(subscription.expires_at) + '</td><td data-label="患者二维码">' + esc(t.patient_qr == null ? '—' : t.patient_qr) + '</td><td data-label="续费二维码">' + esc(t.renewal_qr == null ? '—' : t.renewal_qr) + '</td><td data-label="旧 Token">' + esc(t.tokens) + '</td><td data-label="医院目录">' + (t.catalog ? '<span class="chip ok">已配置</span>' : '<span class="chip">未配置</span>') + '</td></tr>';
+      var tier = t.tier === 'basic' ? 'basic' : 'up';
+      var nextTier = tier === 'basic' ? 'up' : 'basic';
+      var tierCell = tierChip(tier) + ' <button class="btn ghost small" type="button" data-tier-toggle="' + esc(t.tenant_id) + '" data-next-tier="' + nextTier + '">' + (tier === 'basic' ? '切至智能版' : '切至通用版') + '</button>';
+      return '<tr><td data-label="tenant_id" class="mono">' + esc(t.tenant_id) + '</td><td data-label="版本档位">' + tierCell + '</td><td data-label="订阅状态">' + subscriptionChip(state) + '</td><td data-label="方案">' + esc(subscription.plan_label || subscription.plan || '—') + '</td><td data-label="到期时间">' + fmt(subscription.expires_at) + '</td><td data-label="患者二维码">' + esc(t.patient_qr == null ? '—' : t.patient_qr) + '</td><td data-label="续费二维码">' + esc(t.renewal_qr == null ? '—' : t.renewal_qr) + '</td><td data-label="旧 Token">' + esc(t.tokens) + '</td><td data-label="医院目录">' + (t.catalog ? '<span class="chip ok">已配置</span>' : '<span class="chip">未配置</span>') + '</td></tr>';
     }).join('');
     $('emptyTenants').hidden = rows.length > 0;
+  }
+  function setTenantTier(tenantId, tier, button) {
+    if (!tenantId || (tier !== 'basic' && tier !== 'up')) return;
+    if (button) button.disabled = true;
+    api('/api/admin/tenants/tier', { method: 'POST', body: JSON.stringify({ tenant_id: tenantId, tier: tier }) }).then(function (r) {
+      if (button) button.disabled = false;
+      if (!r.ok || !r.data || !r.data.ok) {
+        toast((r.data && r.data.msg) || '切换版本档位失败');
+        return;
+      }
+      toast(tenantId + ' 已切换为' + (tier === 'basic' ? '通用版（全功能·无智能端）' : '智能版（含 AI 智能端）'));
+      loadAll();
+    }).catch(function () {
+      if (button) button.disabled = false;
+      toast('网络异常，切换档位失败');
+    });
   }
   function renderAccess(rows) {
     $('tbAccess').innerHTML = rows.map(function (a) {
@@ -729,7 +773,8 @@ tr:last-child td{border-bottom:0}
       setLedgerMsg(isAccess ? 'accessMsg' : 'renewalMsg', '记录已生成，但未获得可显示的二维码链接', false);
       return false;
     }
-    target.innerHTML = '<div class="qr-code">' + svg + '</div><div class="qr-link"><b>' + (isAccess ? '患者有效期二维码' : '医院续费二维码') + '</b><div class="mono">' + esc(record.tenant_id) + ' · ' + esc(record.plan_label || record.plan || '') + '</div><input type="text" value="' + esc(url) + '" readonly aria-label="二维码链接"><button class="btn ghost small" type="button" data-copy="' + esc(url) + '">复制链接</button><div class="hint" style="margin-top:8px">价格口径待确认</div></div>';
+    var tierText = isAccess ? (' · ' + (record.tier_label || (record.tier === 'basic' ? '通用版（无智能端）' : '智能版（含 AI）'))) : '';
+    target.innerHTML = '<div class="qr-code">' + svg + '</div><div class="qr-link"><b>' + (isAccess ? '患者有效期二维码' : '医院续费二维码') + '</b><div class="mono">' + esc(record.tenant_id) + ' · ' + esc(record.plan_label || record.plan || '') + esc(tierText) + '</div><input type="text" value="' + esc(url) + '" readonly aria-label="二维码链接"><button class="btn ghost small" type="button" data-copy="' + esc(url) + '">复制链接</button><div class="hint" style="margin-top:8px">价格口径待确认</div></div>';
     target.hidden = false;
     return true;
   }
@@ -750,7 +795,7 @@ tr:last-child td{border-bottom:0}
     } else fallbackCopy(text);
   }
   function generateAccess() {
-    var body = { tenant_id: $('accessTenant').value.trim(), plan: $('accessPlan').value };
+    var body = { tenant_id: $('accessTenant').value.trim(), plan: $('accessPlan').value, tier: $('accessTier') ? $('accessTier').value : 'up' };
     if (!body.tenant_id) { setLedgerMsg('accessMsg', '请选择或输入 tenant_id', false); return; }
     $('accessGenerate').disabled = true; setLedgerMsg('accessMsg', '');
     api('/api/admin/access', { method: 'POST', body: JSON.stringify(body) }).then(function (r) {
@@ -802,11 +847,60 @@ tr:last-child td{border-bottom:0}
     }).join('');
     $('emptyTokens').hidden = rows.length > 0;
   }
-  function renderAudit(rows) {
-    $('tbAudit').innerHTML = rows.map(function (a) {
-      return '<tr><td data-label="时间">' + fmt(a.at || a.time) + '</td><td data-label="操作" class="mono">' + esc(a.op || a.action || '') + '</td><td data-label="对象" class="mono">' + esc(a.detail || a.tenant_id || '') + '</td><td data-label="IP" class="mono">' + esc(a.ip || '') + '</td></tr>';
+  var auditRowsCache = [];
+  var AUDIT_AUTH_OPS = { 'login': 1, 'logout': 1, 'staff-login': 1 };
+  var AUDIT_OP_MAP = {
+    'config-save': ['控制台改配置', 'ok'],
+    'staff-config-save': ['院方发布配置', 'ok'],
+    'staff-config-image': ['院方上传配图', ''],
+    'access-create': ['生成患者二维码', 'ok'],
+    'renewal-create': ['生成续费二维码', 'warn'],
+    'renewal-scan': ['院方扫码续费', 'warn'],
+    'renewal-confirm': ['确认医院续期', 'ok'],
+    'staff-assign': ['分配院方权限', 'ok'],
+    'staff-disable': ['停用院方权限', 'bad'],
+    'staff-member-assign': ['本院分配岗位', 'ok'],
+    'staff-member-disable': ['本院停用人员', 'bad'],
+    'backup-run': ['执行数据备份', ''],
+    'backup-restore': ['按院恢复备份', 'warn'],
+    'clear-tenant': ['清除医院数据', 'bad'],
+    'clear-test': ['清除测试数据', 'warn'],
+    'reveal': ['查看完整旧Token', 'warn'],
+    'medical-summary': ['患者病历整理', ''],
+    'medical-delete': ['患者删除摘要', 'bad'],
+    'audit-prune': ['清理冗余日志', ''],
+    'login': ['管理员登录', ''],
+    'logout': ['管理员退出', ''],
+    'staff-login': ['院方账号登录', '']
+  };
+  function auditOpBadge(op) {
+    var meta = AUDIT_OP_MAP[op];
+    if (!meta) return '<span class="chip">' + esc(op) + '</span>';
+    return '<span class="chip' + (meta[1] ? ' ' + meta[1] : '') + '">' + esc(meta[0]) + '</span>';
+  }
+  function applyAuditFilter() {
+    var mode = $('auditFilter') ? $('auditFilter').value : 'ops';
+    var q = $('auditSearch') ? $('auditSearch').value.trim().toLowerCase() : '';
+    var list = auditRowsCache.filter(function (a) {
+      if (!a || !a.op) return false;
+      var isAuth = !!AUDIT_AUTH_OPS[a.op];
+      if (mode === 'ops' && isAuth) return false;
+      if (mode === 'auth' && !isAuth) return false;
+      if (!q) return true;
+      var meta = AUDIT_OP_MAP[a.op];
+      var label = meta ? meta[0] : '';
+      var text = [a.op, label, a.detail, a.tenant_id, a.ip].join(' ').toLowerCase();
+      return text.indexOf(q) >= 0;
+    });
+    $('tbAudit').innerHTML = list.map(function (a) {
+      var detail = a.detail || a.tenant_id || (AUDIT_OP_MAP[a.op] ? AUDIT_OP_MAP[a.op][0] : '—');
+      return '<tr><td data-label="时间">' + fmt(a.at || a.time) + '</td><td data-label="操作">' + auditOpBadge(a.op) + '</td><td data-label="对象与详情" class="mono">' + esc(detail) + '</td><td data-label="IP" class="mono">' + esc(a.ip || '—') + '</td></tr>';
     }).join('');
-    $('emptyAudit').hidden = rows.length > 0;
+    $('emptyAudit').hidden = list.length > 0;
+  }
+  function renderAudit(rows) {
+    auditRowsCache = (Array.isArray(rows) ? rows : []).filter(function (a) { return a && typeof a === 'object' && a.op; });
+    applyAuditFilter();
   }
   function renderBackups(rows) {
     $('tbBackups').innerHTML = rows.map(function (b) {
@@ -1037,6 +1131,14 @@ tr:last-child td{border-bottom:0}
     });
   });
 
+  $('tbTenants').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-tier-toggle]');
+    if (b) setTenantTier(b.getAttribute('data-tier-toggle'), b.getAttribute('data-next-tier'), b);
+  });
+  $('accessTenant').addEventListener('change', function () {
+    var t = $('accessTenant').value.trim();
+    if (t && tenantTierMap[t] && $('accessTier')) $('accessTier').value = tenantTierMap[t];
+  });
   $('accessGenerate').addEventListener('click', generateAccess);
   $('renewalGenerate').addEventListener('click', generateRenewal);
   $('panel-access').addEventListener('click', function (e) {
@@ -1062,6 +1164,25 @@ tr:last-child td{border-bottom:0}
   $('cfgLoad').addEventListener('click', loadConfig);
   $('cfgSave').addEventListener('click', saveConfig);
   $('cfgTenant').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); loadConfig(); } });
+  $('auditFilter').addEventListener('change', applyAuditFilter);
+  $('auditSearch').addEventListener('input', applyAuditFilter);
+  $('auditPrune').addEventListener('click', function () {
+    if (!confirm('将清理无效损坏条目及历史登录/退出冗余记录（业务变更日志会保留）。继续？')) return;
+    var btn = $('auditPrune'), msg = $('auditMsg');
+    btn.disabled = true; msg.textContent = '正在清理…'; msg.className = 'msg';
+    api('/api/admin/audit/prune', { method: 'POST', body: '{}' }).then(function (r) {
+      btn.disabled = false;
+      if (!r.ok || !r.data || !r.data.ok) {
+        msg.textContent = (r.data && r.data.msg) || '清理失败'; msg.className = 'msg err'; return;
+      }
+      var tip = r.data.removed ? ('已清理 ' + r.data.removed + ' 条无效或登录冗余日志' + (r.data.more ? '（还有更多，可再点一次继续清理）' : '')) : '没有发现可清理的无效或登录冗余日志';
+      msg.textContent = tip; msg.className = 'msg ok';
+      toast(r.data.removed ? ('已清理 ' + r.data.removed + ' 条') : '暂无冗余日志');
+      loadAll();
+    }).catch(function () {
+      btn.disabled = false; msg.textContent = '网络异常，清理失败'; msg.className = 'msg err';
+    });
+  });
 
   $('tbTokens').addEventListener('click', function (e) {
     var b = e.target.closest('[data-reveal]');
@@ -1146,13 +1267,13 @@ tr:last-child td{border-bottom:0}
 "",
 "=== 登录后 H2 分区（电脑端左侧导航 / 平板与手机端顶部标签页） ===",
 "【H2: 医院列表】",
-"   · 按钮：刷新、搜索",
-"   · 作用：查看所有租户（医院）的 tenant_id、订阅档位、到期时间、状态（active/expired/disabled）",
+"   · 按钮：刷新、切至通用版 / 切至智能版",
+"   · 作用：查看所有租户（医院）的 tenant_id、版本档位（通用版 basic：全功能无智能端；智能版 up：全功能+AI 智能端）、订阅状态、有效期方案、到期时间",
 "",
 "【H2: 患者有效期二维码】",
-"   · 字段：医院（tenant_id，placeholder=如 hosp-demo-001）",
-"   · 按钮：生成患者二维码（可选档位 7 天 / 3 个月 / 365 天）、复制链接",
-"   · 关键：同院发新码自动撤销旧码（旧 access token 立即失效）",
+"   · 字段：医院（tenant_id，placeholder=如 hosp-demo-001）、有效期方案（7 天 / 3 个月 / 365 天）、版本档位（智能版 / 通用版）",
+"   · 按钮：生成患者二维码、复制链接",
+"   · 关键：同院发新码自动撤销旧码（旧 access token 立即失效）；选定版本档位会同步应用到该医院",
 "",
 "【H2: 医院续费二维码】",
 "   · 字段：医院（tenant_id）",

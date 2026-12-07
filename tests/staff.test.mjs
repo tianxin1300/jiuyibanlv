@@ -540,3 +540,137 @@ test("患者与续费二维码跟随 OSS/COS 前端来源，并支持显式公�
   const overriddenRecord = (await overridden.json()).record;
   assert.ok(overriddenRecord.url.startsWith("https://demo-bucket.oss-cn-beijing.aliyuncs.com/patient/?hospital=tenant1&access="));
 });
+
+test("两档制（通用版 basic / 智能版 up）：通用版开放全部非 AI 功能并拦截智能端，可由控制台切换恢复", async () => {
+  const env = { ...careEnv(), ADMIN_KEY: ADMIN, DEEPSEEK_KEY: "test-ds-key" };
+  const admin = await adminLogin(env, "10.1.0.9");
+  await seedStaff(env, ["R3"], "tenant1", "carol");
+
+  const badTier = await call(env, "/api/admin/tenants/tier", {
+    method: "POST", token: admin, body: { tenant_id: "tenant1", tier: "enterprise" }
+  });
+  assert.equal(badTier.status, 422);
+
+  const created = await call(env, "/api/admin/access", {
+    method: "POST", token: admin, body: { tenant_id: "tenant1", plan: "year", tier: "basic" }
+  });
+  assert.equal(created.status, 200);
+  const access = (await created.json()).record;
+  assert.equal(access.tier, "basic");
+  assert.equal(access.tier_label, "通用版（全功能·无智能端）");
+
+  const tenantsRes = await (await call(env, "/api/admin/tenants", { token: admin })).json();
+  const t1 = tenantsRes.tenants.find((x) => x.tenant_id === "tenant1");
+  assert.equal(t1.tier, "basic");
+  assert.equal(t1.subscription.tier, "basic");
+
+  const pub = await (await call(env, `/api/public/access?tenant_id=tenant1&token=${access.id}`)).json();
+  assert.equal(pub.config.tier, "basic");
+  assert.equal(pub.subscription.tier, "basic");
+
+  const staffMe = await (await call(env, "/api/staff/me", { token: "carol-token" })).json();
+  assert.equal(staffMe.tenant_tiers.tenant1, "basic");
+
+  const billing = await (await call(env, "/api/staff/billing?tenant_id=tenant1", { token: "carol-token" })).json();
+  assert.equal(billing.tier, "basic");
+  assert.equal(billing.subscription.tier, "basic");
+
+  // 通用版开放全部非 AI 功能（多科室/多服务/无上限裁切 + 月报）
+  const rich = makeCatalog("basic-full-v1");
+  rich.dept = Array.from({ length: 10 }, (_, i) => "科室" + (i + 1));
+  for (let i = 1; i <= 10; i++) {
+    const sid = "extra-" + i;
+    rich.services[sid] = makeService(sid, { name: "服务" + i, service_type: i <= 6 ? "benefit" : "project" });
+    rich.options["opt-extra-" + i] = sid;
+  }
+  const cfgPut = await call(env, "/api/staff/config", {
+    method: "PUT", token: "carol-token", body: { tenant_id: "tenant1", catalog: rich }
+  });
+  assert.equal(cfgPut.status, 200);
+  const pubAfterCfg = await (await call(env, `/api/public/access?tenant_id=tenant1&token=${access.id}`)).json();
+  assert.equal(pubAfterCfg.config.tier, "basic");
+  assert.equal(pubAfterCfg.config.dept.length, 10);
+  assert.equal(pubAfterCfg.config.benefits.length, 6);
+
+  const evtPost = await call(env, "/api/public/events", {
+    method: "POST", body: { tenant_id: "tenant1", access: access.id, events: [{ id: "ev-test-001", kind: "followup", activity: "月度复诊", occurred_at: new Date().toISOString() }] }
+  });
+  assert.equal(evtPost.status, 200);
+  const month = new Date().toISOString().slice(0, 7);
+  const evtMonth = await (await call(env, `/api/staff/events?tenant_id=tenant1&month=${month}`, { token: "carol-token" })).json();
+  assert.equal(evtMonth.ok, true);
+  assert.equal(evtMonth.report.total, 1);
+
+  // 通用版拦截所有 AI 端入口
+  for (const [path, token, body] of [
+    ["/api/ai/chat", "", { tenant_id: "tenant1", access: access.id, text: "帮我整理资料" }],
+    ["/api/intel/match", "alice-token", { tenant_id: "tenant1", option_ids: ["opt-001"] }],
+    ["/api/care/tasks", "alice-token", { tenant_id: "tenant1", option_ids: ["opt-001"], service_id: "svcA", catalog_version: pubAfterCfg.config.ver, confirmed: true }],
+    ["/api/medical/summarize", "alice-token", { tenant_id: "tenant1", access: access.id, text: "血常规偏高" }],
+    ["/api/chat", "carol-token", { role: "R3", tenant_id: "tenant1", text: "生成配置" }],
+    ["/api/chat", "carol-token", { chat: "web:staff-assistant", text: "工作台怎么用" }]
+  ]) {
+    const res = await call(env, path, { method: "POST", token, body });
+    assert.equal(res.status, 403, `${path} 在通用版应返回 403`);
+    const err = await res.json();
+    assert.equal(err.code, "TIER_UPGRADE_REQUIRED");
+  }
+
+  // 管理员切换到智能版 up 后立即恢复 AI 能力
+  const upgrade = await call(env, "/api/admin/tenants/tier", {
+    method: "POST", token: admin, body: { tenant_id: "tenant1", tier: "up" }
+  });
+  assert.equal(upgrade.status, 200);
+  const upBody = await upgrade.json();
+  assert.equal(upBody.tier, "up");
+  assert.equal(upBody.tier_label, "智能版（含 AI 智能端）");
+
+  const pubUp = await (await call(env, `/api/public/access?tenant_id=tenant1&token=${access.id}`)).json();
+  assert.equal(pubUp.config.tier, "up");
+  assert.notEqual(pubUp.config.ver, pubAfterCfg.config.ver);
+
+  const staffMeUp = await (await call(env, "/api/staff/me", { token: "carol-token" })).json();
+  assert.equal(staffMeUp.tenant_tiers.tenant1, "up");
+
+  const matchUp = await call(env, "/api/intel/match", {
+    method: "POST", token: "alice-token", body: { tenant_id: "tenant1", option_ids: ["optA"] }
+  });
+  assert.equal(matchUp.status, 200);
+});
+
+test("R5 前台核销：前台人员登记核销并入账，其他无权限角色被拒绝", async () => {
+  const env = careEnv();
+  env.KV.seed("user:frank", { staff: true, staff_roles: ["R5"], care_scopes: [{ tenant_id: "tenant1", profile_id: "staff_r5" }] });
+  env.KV.seed("token:frank-token", "frank");
+  env.KV.seed("user:eve", { staff: true, staff_roles: ["R1"], care_scopes: [{ tenant_id: "tenant1", profile_id: "staff_r1" }] });
+  env.KV.seed("token:eve-token", "eve");
+
+  // R1 无权核销
+  const r1Try = await call(env, "/api/staff/redeem", {
+    method: "POST", token: "eve-token", body: { tenant_id: "tenant1", activity: "新春抽奖", prize: "一等奖" }
+  });
+  assert.equal(r1Try.status, 403);
+
+  // R5 前台核销成功
+  const r5Ok = await call(env, "/api/staff/redeem", {
+    method: "POST", token: "frank-token",
+    body: { tenant_id: "tenant1", activity: "新春抽奖", prize: "免费血糖筛查", patient_name: "张三", phone_tail: "8899" }
+  });
+  assert.equal(r5Ok.status, 200);
+  const r5Body = await r5Ok.json();
+  assert.equal(r5Body.ok, true);
+  assert.ok(r5Body.event_id.startsWith("red-"));
+
+  // 前台读取事件台账包含刚才核销的记录
+  const eventsRes = await (await call(env, "/api/staff/events?tenant_id=tenant1&limit=10", { token: "frank-token" })).json();
+  assert.equal(eventsRes.ok, true);
+  const found = eventsRes.rows.find((x) => x.id === r5Body.event_id);
+  assert.ok(found, "核销台账中应包含新登记的记录");
+  assert.equal(found.kind, "redeem");
+  assert.equal(found.activity, "新春抽奖");
+  assert.equal(found.prize, "免费血糖筛查");
+  assert.equal(found.patient_name, "张三");
+  assert.equal(found.phone_tail, "8899");
+});
+
+

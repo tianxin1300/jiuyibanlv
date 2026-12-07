@@ -132,6 +132,14 @@ input[type="file"]{padding:7px 10px;background:var(--surface)}
 .chip.warn{background:var(--warn-bg);color:var(--warn);border-color:var(--warn-line)}
 .chip.bad{background:var(--danger-bg);color:var(--danger);border-color:var(--danger-line)}
 
+/* 月报统计大卡片与走势图 */
+.stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:12px}
+.stat-card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.stat-card .val{font-size:22px;font-weight:700;color:var(--ink);line-height:1.2;font-variant-numeric:tabular-nums}
+.stat-card .lbl{font-size:12px;color:var(--muted);margin-top:4px}
+.progress-bar{background:var(--line);height:8px;border-radius:4px;overflow:hidden;margin-top:4px}
+.progress-fill{background:var(--accent);height:100%;border-radius:4px}
+
 /* 工作台 App Shell */
 .app-shell{min-height:100svh;display:flex;flex-direction:column}
 .top{
@@ -481,9 +489,10 @@ tr:last-child td{border-bottom:0}
     <div class="wb-topnav-in">
       <button class="wb-tab" type="button" data-wb-nav="assistant" aria-selected="true">岗位助手</button>
       <button class="wb-tab" type="button" data-wb-nav="config" aria-selected="false">医院配置</button>
-      <button class="wb-tab" type="button" data-wb-nav="events" aria-selected="false">打卡与事件</button>
+      <button class="wb-tab" type="button" data-wb-nav="events" aria-selected="false">月报与事件</button>
       <button class="wb-tab" type="button" data-wb-nav="members" aria-selected="false" hidden>本院人员</button>
       <button class="wb-tab" type="button" data-wb-nav="billing" aria-selected="false">订阅与续费</button>
+      <button class="wb-tab" type="button" data-wb-nav="redeem" aria-selected="false">前台核销</button>
     </div>
   </nav>
 
@@ -492,19 +501,22 @@ tr:last-child td{border-bottom:0}
       <div class="side-meta">
         <div class="side-meta-label">当前医院</div>
         <div class="side-meta-val" id="sideTenant">—</div>
+        <div class="side-meta-sub" id="sideTenantTier"></div>
         <div class="side-meta-sub" id="sideUser">未登录</div>
       </div>
       <nav class="side-nav" id="wbSideNav">
         <button class="side-btn" type="button" data-wb-nav="assistant" aria-selected="true"><span>岗位助手</span><small>R1–R6</small></button>
         <button class="side-btn" type="button" data-wb-nav="config" aria-selected="false"><span>医院配置</span><small>目录发布</small></button>
-        <button class="side-btn" type="button" data-wb-nav="events" aria-selected="false"><span>打卡与事件</span><small>300 条 / 月报</small></button>
+        <button class="side-btn" type="button" data-wb-nav="events" aria-selected="false"><span>月报与事件</span><small>业务月报 / 300条</small></button>
         <button class="side-btn" type="button" data-wb-nav="members" aria-selected="false" hidden><span>本院人员</span><small>R3 权限</small></button>
         <button class="side-btn" type="button" data-wb-nav="billing" aria-selected="false"><span>订阅与续费</span><small>二维码台账</small></button>
+        <button class="side-btn" type="button" data-wb-nav="redeem" aria-selected="false"><span>前台核销台账</span><small>R5 免翻纸质表</small></button>
       </nav>
     </aside>
 
     <main class="wb-main">
       <div class="wb-sec is-active" id="sec-assistant" data-wb-sec="assistant">
+        <div id="assistTierNotice" class="msg" hidden style="margin-bottom:14px"></div>
         <div class="wb-assist-grid">
           <section class="card">
             <div class="card-hd">
@@ -553,21 +565,82 @@ tr:last-child td{border-bottom:0}
         </div>
       </section>
 
-      <section class="card wb-sec" id="eventsCard" data-wb-sec="events" hidden>
+      <section class="card wb-sec" id="eventsCard" data-wb-sec="events">
         <div class="card-hd">
           <div>
-            <h2>复诊打卡与整理事件</h2>
-            <p class="sub">只显示本院最近 300 条匿名 / 实名打卡与流程事件，不含病历、报告、图片、用药或摘要。纸质登记仍是医院核销的正式依据，本页不代替纸登记。</p>
+            <h2>医院业务月报与打卡事件</h2>
+            <p class="sub">统计本院各月份患者复诊打卡、诊前指引完成与惠民权益核销；让院长看得见业务成效与活动热度，支持按月可视化图表与 CSV 导出。</p>
           </div>
         </div>
         <div class="bar" style="margin-top:0">
           <input id="evMonth" type="month" style="max-width:180px" aria-label="选择月份">
           <button id="evLoad" class="btn small" type="button">查看月报</button>
-          <button id="evRecent" class="btn ghost small" type="button">最近 300 条</button>
+          <button id="evRecent" class="btn ghost small" type="button">查看最近 300 条明细</button>
+          <button id="evCsv" class="btn ghost small" type="button">导出 CSV 报表</button>
         </div>
         <p id="evMsg" class="msg" role="status"></p>
         <p id="evSummary" class="sub" style="margin-top:6px"></p>
+        <div id="evChart" style="margin:16px 0;padding:16px;background:var(--surface-sub);border-radius:10px;border:1px solid var(--line);" hidden></div>
         <div class="tw"><table><thead><tr><th>时间</th><th>类型</th><th>活动</th><th>奖项</th><th>实名</th></tr></thead><tbody id="evRows"></tbody></table></div>
+      </section>
+
+      <section class="card wb-sec" id="redeemCard" data-wb-sec="redeem">
+        <div class="card-hd">
+          <div>
+            <h2>前台核销与奖项台账</h2>
+            <p class="sub">R5 前台专职与 R3 配置岗：患者出示奖项凭证时现场核销登记，系统自动入账归档；免翻纸质登记本，支持按手机尾号或姓名秒查秒验。</p>
+          </div>
+        </div>
+
+        <div style="background:var(--surface-sub);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:20px">
+          <h3 style="margin:0 0 10px;font-size:14px;color:var(--accent)">✦ 登记现场核销</h3>
+          <form id="redeemForm" autocomplete="off">
+            <div class="cfg-grid">
+              <label>快速选择本院活动
+                <select id="redActivitySelect" style="width:100%"><option value="">— 选择本院活动（或下方手填） —</option></select>
+              </label>
+              <label>活动名称（必填）
+                <input id="redActivity" type="text" placeholder="例如：新春惠民抽奖" required>
+              </label>
+              <label>快速选择奖项
+                <select id="redPrizeSelect" style="width:100%"><option value="">— 选择预设奖项（或下方手填） —</option></select>
+              </label>
+              <label>奖项 / 权益名称（必填）
+                <input id="redPrize" type="text" placeholder="例如：一等奖 / 免费血糖筛查" required>
+              </label>
+              <label>患者姓名（选填）
+                <input id="redName" type="text" placeholder="实名患者姓名">
+              </label>
+              <label>手机尾号（选填）
+                <input id="redPhone" type="text" maxlength="4" placeholder="后 4 位数字">
+              </label>
+            </div>
+            <div class="bar" style="margin-top:14px">
+              <button id="redSubmit" class="btn" type="submit">确认核销并入账</button>
+            </div>
+            <p id="redMsg" class="msg" role="status"></p>
+          </form>
+        </div>
+
+        <div class="card-hd" style="border-top:1px solid var(--line-soft);padding-top:16px;margin-top:12px">
+          <div>
+            <h3 style="margin:0 0 4px;font-size:15px">本院前台核销台账</h3>
+            <p class="sub">前台在此按患者手机尾号或姓名快速查验，防止重复冒领；支持一键导出电子台账 CSV。</p>
+          </div>
+        </div>
+
+        <div class="bar" style="margin-top:0">
+          <input id="redFilter" type="text" placeholder="输入患者姓名、手机尾号或活动快速筛选..." style="max-width:280px">
+          <button id="redLoad" class="btn small" type="button">刷新台账</button>
+          <button id="redCsv" class="btn ghost small" type="button">导出核销台账 CSV</button>
+        </div>
+        <div class="tw" style="margin-top:12px">
+          <table>
+            <thead><tr><th>核销时间</th><th>活动名称</th><th>核销奖项 / 权益</th><th>患者 / 手机尾号</th><th>核销流水号</th></tr></thead>
+            <tbody id="redRows"></tbody>
+          </table>
+        </div>
+        <div id="redEmpty" class="empty" hidden>暂无核销记录</div>
       </section>
 
       <section class="card wb-sec" id="membersCard" data-wb-sec="members" hidden>
@@ -653,20 +726,65 @@ tr:last-child td{border-bottom:0}
   function isR3() {
     return !!(me && Array.isArray(me.roles) && me.roles.indexOf('R3') >= 0);
   }
+  function tenantTier(id) {
+    var tid = id || tenant;
+    var tiers = me && me.tenant_tiers;
+    return (tiers && tid && tiers[tid] === 'basic') ? 'basic' : 'up';
+  }
+  function isBasicTier() {
+    return tenantTier(tenant) === 'basic';
+  }
+  function syncTierUi() {
+    var basic = isBasicTier();
+    window.__CARE_STAFF_TIER__ = basic ? 'basic' : 'up';
+    window.__CARE_STAFF_TENANT__ = tenant || '';
+    if ($('sideTenantTier')) {
+      $('sideTenantTier').textContent = tenant ? (basic ? '当前档位：通用版（无智能端）' : '当前档位：智能版（含 AI）') : '';
+    }
+    document.querySelectorAll('[data-wb-nav="assistant"]').forEach(function (b) { b.hidden = basic; });
+    var notice = $('assistTierNotice');
+    if (notice) {
+      notice.hidden = !basic;
+      notice.className = 'msg' + (basic ? ' err' : '');
+      notice.textContent = basic ? '当前医院为「通用版」，具备全部院方自助配置、月报统计与患者服务功能，不含 AI 智能端。如需启用 AI 智能助手，请联系平台管理员切换至智能版。' : '';
+    }
+    var assistGrid = document.querySelector('#sec-assistant .wb-assist-grid');
+    if (assistGrid) assistGrid.hidden = basic;
+    var caBtn = $('caNavBtn'), caPanel = $('caPanel');
+    if (caBtn) caBtn.hidden = basic;
+    if (basic && caPanel) caPanel.classList.remove('open');
+    if (basic && activeSec === 'assistant') switchSection('config');
+    if ($('hospLine') && me) {
+      var shown = me.tenant_ids && me.tenant_ids.length ? me.tenant_ids.join('、') : '未分配医院';
+      $('hospLine').textContent = '医院：' + shown + ' · 当前档位：' + (basic ? '通用版（全功能·无智能端）' : '智能版（含 AI）') + ' · 已开通岗位：' + (me.roles || []).join(' / ');
+    }
+  }
   function toast(t) {
     var el = $('toast'); el.textContent = t; el.classList.add('on');
     clearTimeout(el._t); el._t = setTimeout(function () { el.classList.remove('on'); }, 2200);
   }
   function switchSection(sec) {
     if (!sec) return;
-    if (sec === 'members' && !isR3()) sec = 'assistant';
+    if (sec === 'members' && !isR3()) sec = isBasicTier() ? 'config' : 'assistant';
+    if (sec === 'assistant' && isBasicTier()) sec = 'config';
     activeSec = sec;
     document.querySelectorAll('[data-wb-sec]').forEach(function (el) {
-      el.classList.toggle('is-active', el.getAttribute('data-wb-sec') === sec);
+      var isCurrent = el.getAttribute('data-wb-sec') === sec;
+      el.classList.toggle('is-active', isCurrent);
+      if (isCurrent) el.removeAttribute('hidden');
     });
     document.querySelectorAll('[data-wb-nav]').forEach(function (btn) {
       btn.setAttribute('aria-selected', String(btn.getAttribute('data-wb-nav') === sec));
     });
+    if (sec === 'redeem') {
+      loadRedemptions();
+      populateRedeemActivities();
+    } else if (sec === 'events') {
+      if ($('evMonth') && !$('evMonth').value) {
+        $('evMonth').value = new Date().toISOString().slice(0, 7);
+      }
+      loadEvents($('evMonth') ? $('evMonth').value : '');
+    }
   }
   document.addEventListener('click', function (e) {
     var btn = e.target.closest('[data-wb-nav]');
@@ -733,11 +851,14 @@ tr:last-child td{border-bottom:0}
     $('cfgEdit').hidden = true; $('cfgJson').hidden = true; $('cfgSave').disabled = true;
     $('membersCard').hidden = !canEdit;
     document.querySelectorAll('[data-wb-nav="members"]').forEach(function (b) { b.hidden = !canEdit; });
-    $('eventsCard').hidden = false;
-    switchSection(activeSec);
+    $('eventsCard').removeAttribute('hidden');
+    $('redeemCard').removeAttribute('hidden');
+    if ($('evMonth') && !$('evMonth').value) $('evMonth').value = new Date().toISOString().slice(0, 7);
+    syncTierUi();
+    switchSection(renewToken && !renewLocated ? 'billing' : (isBasicTier() && activeSec === 'assistant' ? 'config' : activeSec));
     renderRoles(); renderChat();
     if (renewToken && !renewLocated) locateRenewal();
-    else { loadTenantData(); loadEvents(); }
+    else { loadTenantData(); loadEvents($('evMonth') ? $('evMonth').value : ''); }
   }
 
   function check() {
@@ -764,7 +885,7 @@ tr:last-child td{border-bottom:0}
   }
 
   function loadTenantData(billingData) {
-    renderTenantBar(); loadConfig(); loadMembers();
+    renderTenantBar(); syncTierUi(); loadConfig(); loadMembers();
     if (billingData) renderBilling(billingData);
     else loadBilling();
   }
@@ -905,8 +1026,10 @@ tr:last-child td{border-bottom:0}
       var d = r.data;
       $('cfgMeta').innerHTML = '<span>医院：<b class="mono">' + esc(d.tenant_id) + '</b></span><span>版本 <span class="mono">' + esc(d.catalog.catalog_version || '') + '</span></span>' +
         (d.valid ? '<span class="chip ok">配置有效</span>' : '<span class="chip bad">请补全后发布</span>') + (d.problem ? '<span class="mono" style="flex-basis:100%;color:var(--danger)">' + esc(d.problem) + '</span>' : '');
+      cfgDraft = clientCatalog(d.catalog);
+      populateRedeemActivities();
       if (isR3()) {
-        cfgDraft = clientCatalog(d.catalog); cfgDirty = false; cfgSaving = false; $('cfgEdit').hidden = false; renderConfig();
+        cfgDirty = false; cfgSaving = false; $('cfgEdit').hidden = false; renderConfig();
       } else { $('cfgJson').textContent = JSON.stringify(d.catalog, null, 2); $('cfgJson').hidden = false; }
     }).catch(function () { if (selected === tenant) $('cfgMeta').textContent = '网络异常，读取失败；当前草稿未被清除。'; });
   }
@@ -1175,8 +1298,10 @@ tr:last-child td{border-bottom:0}
     if (!data || data.tenant_id !== tenant) return;
     var sub = data.subscription || {};
     var active = sub.state === 'active';
+    var tier = (data.tier === 'basic' || sub.tier === 'basic') ? 'basic' : 'up';
     $('subscription').innerHTML = '<b>' + (active ? '订阅有效' : '订阅已到期') + '</b>' +
       '<span class="chip ' + (active ? 'ok' : 'bad') + '">' + (active ? '有效' : '已到期') + '</span>' +
+      '<span class="chip ' + (tier === 'basic' ? 'warn' : 'ok') + '">' + (tier === 'basic' ? '通用版（全功能·无智能端）' : '智能版（含 AI）') + '</span>' +
       '<span>方案：' + esc(sub.plan_label || sub.plan || '—') + '</span><span>到期时间：' + fmt(sub.expires_at) + '</span>' +
       '<span>价格口径待确认</span>';
     renewals = (Array.isArray(data.renewals) ? data.renewals : []).filter(function (r) { return r && r.tenant_id === tenant; });
@@ -1279,13 +1404,14 @@ tr:last-child td{border-bottom:0}
 
   function send() {
     if (busy || !roleId) return;
+    if (isBasicTier()) { toast('当前医院为通用版，不含 AI 智能端'); return; }
     var el = $('text'), text = String(el.value || '').trim();
     if (!text) { toast('先输入内容'); return; }
     busy = true; $('send').disabled = true;
     var list = chat[roleId] || (chat[roleId] = []);
     var history = list.filter(function (m) { return m.role === 'user' || m.role === 'assistant'; }).slice(-10).map(function (m) { return { role: m.role, content: m.content }; });
     list.push({ role: 'user', content: text }); el.value = ''; renderChat();
-    api('/api/chat', { method: 'POST', body: JSON.stringify({ role: roleId, text: text, history: history }) }).then(function (r) {
+    api('/api/chat', { method: 'POST', body: JSON.stringify({ role: roleId, tenant_id: tenant || undefined, text: text, history: history }) }).then(function (r) {
       if (r.status === 401) { showLogin('登录已失效，请重新登录'); return; }
       if (!r.ok || !r.data || !r.data.ok) {
         var msg = (r.data && (r.data.msg || r.data.code)) || '请求失败';
@@ -1331,11 +1457,187 @@ tr:last-child td{border-bottom:0}
     if (scan) scanRenewal(scan.getAttribute('data-scan') || '', scan);
   });
 
+  function exportCsv(filename, headers, rows) {
+    var csv = [headers.join(',')].concat(rows.map(function(r) {
+      return r.map(function(v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; }).join(',');
+    })).join('\n');
+    var blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click();
+    document.body.removeChild(a);
+    setTimeout(function() { URL.revokeObjectURL(url); }, 2000);
+  }
+
+  var latestEventRows = [];
+  var latestRedeemRows = [];
+  var latestMonthlyReport = null;
+
+  function populateRedeemActivities() {
+    var acts = (cfgDraft && Array.isArray(cfgDraft.act)) ? cfgDraft.act : [];
+    var sel = $('redActivitySelect');
+    if (!sel) return;
+    if (!acts.length) {
+      sel.innerHTML = '<option value="">— 暂无预设活动（请在右侧手填） —</option>';
+      return;
+    }
+    sel.innerHTML = '<option value="">— 选择本院活动（或手动输入） —</option>' + acts.map(function(a, idx) {
+      return '<option value="' + idx + '">' + esc(a.t || a.id) + '</option>';
+    }).join('') + '<option value="manual">手动输入其他活动</option>';
+  }
+
+  if ($('redActivitySelect')) {
+    $('redActivitySelect').addEventListener('change', function(e) {
+      var idx = e.target.value;
+      var prizeSel = $('redPrizeSelect');
+      if (idx === '' || idx === 'manual') {
+        if (prizeSel) prizeSel.innerHTML = '<option value="">— 手动输入奖项 —</option>';
+        return;
+      }
+      var act = cfgDraft && cfgDraft.act && cfgDraft.act[Number(idx)];
+      if (!act) return;
+      $('redActivity').value = act.t || act.id;
+      if (prizeSel) {
+        var items = Array.isArray(act.items) ? act.items : [];
+        prizeSel.innerHTML = '<option value="">— 选择奖项（或手动输入） —</option>' + items.map(function(item, pidx) {
+          return '<option value="' + pidx + '">' + esc(item.t + (item.g ? ' (' + item.g + ')' : '')) + '</option>';
+        }).join('');
+      }
+    });
+  }
+
+  if ($('redPrizeSelect')) {
+    $('redPrizeSelect').addEventListener('change', function(e) {
+      var pidx = e.target.value;
+      if (pidx === '') return;
+      var actIdx = $('redActivitySelect').value;
+      var act = cfgDraft && cfgDraft.act && cfgDraft.act[Number(actIdx)];
+      if (act && act.items && act.items[Number(pidx)]) {
+        $('redPrize').value = act.items[Number(pidx)].t;
+      }
+    });
+  }
+
+  function renderRedemptions(filterText) {
+    var q = String(filterText || '').trim().toLowerCase();
+    var list = latestRedeemRows;
+    if (q) {
+      list = list.filter(function(r) {
+        return (r.patient_name && r.patient_name.toLowerCase().indexOf(q) >= 0) ||
+               (r.phone_tail && r.phone_tail.indexOf(q) >= 0) ||
+               (r.activity && r.activity.toLowerCase().indexOf(q) >= 0) ||
+               (r.prize && r.prize.toLowerCase().indexOf(q) >= 0) ||
+               (r.id && r.id.toLowerCase().indexOf(q) >= 0);
+      });
+    }
+    $('redRows').innerHTML = list.map(function(r) {
+      var when = r.occurred_at ? new Date(r.occurred_at).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '';
+      var who = (r.patient_name ? r.patient_name : '匿名') + (r.phone_tail ? ' (尾号' + r.phone_tail + ')' : '');
+      return '<tr><td data-label="核销时间">' + esc(when) + '</td><td data-label="活动名称">' + esc(r.activity || '—') + '</td><td data-label="核销奖项 / 权益">' + esc(r.prize || '—') + '</td><td data-label="患者 / 手机尾号">' + esc(who) + '</td><td data-label="流水号" class="mono">' + esc(r.id || '—') + '</td></tr>';
+    }).join('');
+    $('redEmpty').hidden = list.length > 0;
+  }
+
+  if ($('redFilter')) {
+    $('redFilter').addEventListener('input', function(e) {
+      renderRedemptions(e.target.value);
+    });
+  }
+
+  function loadRedemptions() {
+    if (!tenant) { setMsg('redMsg', '请先选择医院', false); return; }
+    setMsg('redMsg', '正在读取本院核销台账…');
+    api('/api/staff/events?tenant_id=' + encodeURIComponent(tenant) + '&limit=300').then(function(r) {
+      if (!tenant) return;
+      if (!r.ok || !r.data || !r.data.ok) { setMsg('redMsg', (r.data && r.data.msg) || '读取核销失败', false); return; }
+      var rows = (Array.isArray(r.data.rows) ? r.data.rows : []).filter(function(x) { return x.kind === 'redeem'; });
+      latestRedeemRows = rows;
+      renderRedemptions($('redFilter') ? $('redFilter').value : '');
+      setMsg('redMsg', rows.length ? '核销台账已更新，共 ' + rows.length + ' 笔核销记录。' : '暂无核销记录，可在上方登记新核销。', true);
+    }).catch(function() { setMsg('redMsg', '网络异常，读取核销台账失败', false); });
+  }
+
+  $('redLoad').addEventListener('click', loadRedemptions);
+  $('redCsv').addEventListener('click', function() {
+    if (!latestRedeemRows.length) { toast('没有可导出的核销记录'); return; }
+    var headers = ['核销时间', '活动名称', '奖项名称', '患者姓名', '手机尾号', '核销单号'];
+    var rows = latestRedeemRows.map(function(r) {
+      return [r.occurred_at || '', r.activity || '', r.prize || '', r.patient_name || '', r.phone_tail || '', r.id || ''];
+    });
+    exportCsv(tenant + '-redemption-ledger.csv', headers, rows);
+    toast('核销台账 CSV 已导出');
+  });
+
+  $('redeemForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+    if (!tenant) return;
+    var activity = $('redActivity').value.trim();
+    var prize = $('redPrize').value.trim();
+    var patient_name = $('redName').value.trim();
+    var phone_tail = $('redPhone').value.trim();
+    if (!activity || !prize) { setMsg('redMsg', '请填写活动与奖项', false); return; }
+    $('redSubmit').disabled = true;
+    setMsg('redMsg', '正在登记核销…', true);
+    api('/api/staff/redeem', {
+      method: 'POST',
+      body: JSON.stringify({ tenant_id: tenant, activity: activity, prize: prize, patient_name: patient_name || undefined, phone_tail: phone_tail || undefined })
+    }).then(function(r) {
+      $('redSubmit').disabled = false;
+      if (!r.ok || !r.data || !r.data.ok) { setMsg('redMsg', (r.data && r.data.msg) || '核销登记失败', false); return; }
+      setMsg('redMsg', '核销登记成功！', true);
+      $('redActivity').value = ''; $('redPrize').value = ''; $('redName').value = ''; $('redPhone').value = '';
+      if ($('redActivitySelect')) $('redActivitySelect').value = '';
+      if ($('redPrizeSelect')) $('redPrizeSelect').innerHTML = '<option value="">— 选择预设奖项（或下方手填） —</option>';
+      loadRedemptions();
+      toast('核销已成功登记入账');
+    }).catch(function() {
+      $('redSubmit').disabled = false;
+      setMsg('redMsg', '网络异常，核销登记失败', false);
+    });
+  });
+
+  $('evCsv').addEventListener('click', function() {
+    if (latestMonthlyReport) {
+      var p = latestMonthlyReport;
+      var fup = (p.kinds && p.kinds.followup) || 0;
+      var jny = (p.kinds && p.kinds.journey) || 0;
+      var rdm = (p.kinds && p.kinds.redeem) || 0;
+      var headers = ['统计月份', '总服务人次', '实名就诊人数', '匿名就诊人数', '复诊打卡数', '流程完成数', '惠民核销数'];
+      var csvRows = [[p.month, p.total, p.named, p.anonymous, fup, jny, rdm]];
+      csvRows.push([]);
+      csvRows.push(['--- 每日服务人次统计 ---', '', '', '', '', '', '']);
+      csvRows.push(['日期', '服务人次']);
+      Object.keys(p.days || {}).sort().forEach(function(day) {
+        csvRows.push([day, p.days[day]]);
+      });
+      if (p.activities && Object.keys(p.activities).length) {
+        csvRows.push([]);
+        csvRows.push(['--- 惠民活动参与分布 ---', '', '', '', '', '', '']);
+        csvRows.push(['活动名称', '参与人次']);
+        Object.keys(p.activities).forEach(function(act) {
+          csvRows.push([act, p.activities[act]]);
+        });
+      }
+      exportCsv(tenant + '-monthly-report-' + p.month + '.csv', headers, csvRows);
+      toast('院长业务月报 CSV 已导出');
+      return;
+    }
+    if (!latestEventRows.length) { toast('没有可导出的事件记录'); return; }
+    var headers = ['时间', '类型', '活动', '奖项', '实名', '手机尾号'];
+    var rows = latestEventRows.map(function(r) {
+      return [r.occurred_at || '', r.kind || '', r.activity || '', r.prize || '', r.patient_name || '匿名', r.phone_tail || ''];
+    });
+    exportCsv(tenant + '-events.csv', headers, rows);
+    toast('事件明细 CSV 已导出');
+  });
+
   function evRow(r) {
     var when = r.occurred_at ? new Date(r.occurred_at).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '';
     var kindMap = { followup: '复诊打卡', journey: '流程完成', redeem: '活动核销' };
     return '<tr><td data-label="时间">' + esc(when) + '</td><td data-label="类型">' + esc(kindMap[r.kind] || r.kind || '') + '</td><td data-label="活动">' + esc(r.activity || '—') + '</td><td data-label="奖项">' + esc(r.prize || '—') + '</td><td data-label="实名">' + (r.patient_name ? '实名' : '匿名') + '</td></tr>';
   }
+
   function loadEvents(month) {
     if (!tenant) { setMsg('evMsg', '当前账号还没有所属医院', false); return; }
     var url = '/api/staff/events?tenant_id=' + encodeURIComponent(tenant);
@@ -1344,26 +1646,71 @@ tr:last-child td{border-bottom:0}
     api(url).then(function (r) {
       if (!tenant) return;
       if (r.status === 401) { showLogin('登录已失效，请重新登录'); return; }
-      if (!r.ok || !r.data || !r.data.ok) { setMsg('evMsg', (r.data && r.data.msg) || '读取事件失败', false); $('evRows').innerHTML = ''; return; }
+      if (!r.ok || !r.data || !r.data.ok) { setMsg('evMsg', (r.data && r.data.msg) || '读取事件失败', false); $('evRows').innerHTML = ''; $('evChart').hidden = true; return; }
       if (r.data.report) {
-        var p = r.data.report, acts = p.activities && typeof p.activities === 'object' ? Object.keys(p.activities).map(function (k) { return k + '：' + p.activities[k]; }).join('；') : '';
-        $('evSummary').textContent = p.month + ' 共 ' + p.total + ' 条（实名 ' + p.named + ' / 匿名 ' + p.anonymous + '）' + (acts ? '；活动：' + acts : '');
+        var p = r.data.report;
+        latestMonthlyReport = p;
+        var fup = (p.kinds && p.kinds.followup) || 0;
+        var jny = (p.kinds && p.kinds.journey) || 0;
+        var rdm = (p.kinds && p.kinds.redeem) || 0;
+        var namedPct = p.total ? Math.round((p.named / p.total) * 100) : 0;
+        var fupPct = p.total ? Math.round((fup / p.total) * 100) : 0;
+        var jnyPct = p.total ? Math.round((jny / p.total) * 100) : 0;
+        var rdmPct = p.total ? Math.round((rdm / p.total) * 100) : 0;
+        
+        var acts = p.activities && typeof p.activities === 'object' ? Object.keys(p.activities).map(function (k) { return '<span class="chip" style="margin:2px 4px 2px 0">' + esc(k) + ' <b>' + p.activities[k] + '</b></span>'; }).join('') : '无';
+
+        var daysHtml = Object.keys(p.days || {}).sort().map(function(d) {
+          return '<span style="font-size:11px;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:2px 6px;margin:2px 4px 2px 0;display:inline-block">' + d.slice(5) + ': <b>' + p.days[d] + '人次</b></span>';
+        }).join('');
+
+        $('evSummary').textContent = p.month + ' 业务月报 · 共计服务 ' + p.total + ' 人次（实名登记 ' + p.named + ' 人 / 占比 ' + namedPct + '%；匿名 ' + p.anonymous + ' 人）';
+        
+        $('evChart').innerHTML = 
+          '<div class="stat-grid">' +
+            '<div class="stat-card"><div class="val" style="color:var(--accent)">' + p.total + '</div><div class="lbl">本月服务总人次</div></div>' +
+            '<div class="stat-card"><div class="val" style="color:#0284c7">' + p.named + ' <small style="font-size:12px;font-weight:normal">(' + namedPct + '%)</small></div><div class="lbl">实名就诊登记</div></div>' +
+            '<div class="stat-card"><div class="val" style="color:#16a34a">' + fup + '</div><div class="lbl">复诊打卡人次</div></div>' +
+            '<div class="stat-card"><div class="val" style="color:#8b5cf6">' + jny + '</div><div class="lbl">就诊全流程完成</div></div>' +
+            '<div class="stat-card"><div class="val" style="color:#ea580c">' + rdm + '</div><div class="lbl">惠民权益核销</div></div>' +
+          '</div>' +
+          '<div style="margin-top:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px">' +
+            '<div style="background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px">' +
+              '<b style="font-size:13px">业务构成占比</b>' +
+              '<div style="margin:8px 0 4px;font-size:12px">复诊打卡：<b>' + fup + '</b> (' + fupPct + '%)<div class="progress-bar"><div class="progress-fill" style="width:' + fupPct + '%;background:#16a34a"></div></div></div>' +
+              '<div style="margin:8px 0 4px;font-size:12px">流程完成：<b>' + jny + '</b> (' + jnyPct + '%)<div class="progress-bar"><div class="progress-fill" style="width:' + jnyPct + '%;background:#8b5cf6"></div></div></div>' +
+              '<div style="margin:8px 0 4px;font-size:12px">惠民核销：<b>' + rdm + '</b> (' + rdmPct + '%)<div class="progress-bar"><div class="progress-fill" style="width:' + rdmPct + '%;background:#ea580c"></div></div></div>' +
+            '</div>' +
+            '<div style="background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px">' +
+              '<b style="font-size:13px">热门活动与权益</b><div style="margin-top:8px">' + acts + '</div>' +
+              '<b style="font-size:13px;display:block;margin-top:12px">每日服务走势</b><div style="margin-top:6px;max-height:80px;overflow-y:auto">' + (daysHtml || '暂无按日数据') + '</div>' +
+            '</div>' +
+          '</div>';
+
+        $('evChart').hidden = false;
         $('evRows').innerHTML = '';
-        setMsg('evMsg', '月报只做汇总，不返回患者明细；纸质登记仍是核销依据。', true);
+        setMsg('evMsg', '月报汇总已生成，点击「导出 CSV 报表」可下载院长业务月报。', true);
         return;
       }
+      latestMonthlyReport = null;
       var rows = Array.isArray(r.data.rows) ? r.data.rows : [];
+      latestEventRows = rows;
       $('evRows').innerHTML = rows.map(evRow).join('');
-      $('evSummary').textContent = '最近 ' + rows.length + ' 条（上限 300），不含跨院数据。';
-      setMsg('evMsg', rows.length ? '读取完成。' : '最近没有事件记录。', true);
+      $('evSummary').textContent = '最近 ' + rows.length + ' 条明细（上限 300），不含跨院数据。';
+      $('evChart').hidden = true;
+      setMsg('evMsg', rows.length ? '读取完成，点击「导出 CSV 报表」可下载事件明细。' : '最近没有事件记录。', true);
     }).catch(function () { if (tenant) setMsg('evMsg', '网络异常，读取事件失败', false); });
   }
+
   $('evLoad').addEventListener('click', function () {
     var v = String($('evMonth').value || '').trim();
     if (!/^\d{4}-\d{2}$/.test(v)) { setMsg('evMsg', '请先选择月份', false); return; }
     loadEvents(v);
   });
-  $('evRecent').addEventListener('click', function () { loadEvents(''); });
+  $('evRecent').addEventListener('click', function () {
+    latestMonthlyReport = null;
+    loadEvents('');
+  });
 
   $('loginForm').addEventListener('submit', function (e) {
     e.preventDefault();
@@ -1498,14 +1845,15 @@ tr:last-child td{border-bottom:0}
 "   · 作用：给医院内部账号分配 R1-R6 角色",
 "",
 "【卡片 5：本院订阅与续费（billingCard）】",
-"   · 三档按钮：7 天（短期）/ 3 个月（季度）/ 365 天（全年）",
+"   · 版本档位：通用版（全功能·无智能端）/ 智能版（含 AI 智能端），由平台管理员控制",
+"   · 有效期方案：7 天（短期）/ 3 个月（季度）/ 365 天（全年）",
 "   · 字段：关联医院 / 关联科室",
-"   · 按钮：生成患者二维码、显示二维码、复制链接、分配 / 保存岗位、模拟扫码支付、显示续费二维码",
+"   · 按钮：显示二维码、模拟扫码支付",
 "   · 同院发新码时自动撤销旧码（**会自动让同院旧 access token 失效**，谨慎）",
 "",
 "=== 角色权限矩阵 ===",
-"R3/C-CONFIG — 唯一能改目录、发患者码、启用医疗摘要、管理本院人员",
-"R2/S-DEMO   — 只能看目录和事件，不能发布 / 发码",
+"R3/C-CONFIG — 唯一能改目录、管理本院人员",
+"R2/S-DEMO   — 只能看目录和事件，不能发布",
 "R1/P-ASSIST、R4/Q-AUDIT、R5/F-REDEEM、R6/L-REVIEW — 工作台默认不开放，除非控制台单独授权",
 "",
 "=== 提醒 ===",
@@ -1513,7 +1861,7 @@ tr:last-child td{border-bottom:0}
 "· 也可以直接跟我说「提醒我明天上午9点查房」让我帮你记。",
 "",
 "=== 典型操作流程（从零到患者可见） ===",
-"a) 登录 → b) 切岗位到 R3（配置）→ c) 打开「医院配置」依次填：基本资料 → 院区 → 病种 → 服务与七步（**数清楚恰好 7 步**）→ 惠民活动 → d) 如有 Logo/配图，目录图片上传 → e) 底部「保存并发布」（**一次性生效，没有草稿箱**）→ f) 切到「本院订阅与续费」选档位生成患者二维码 → g) 发给患者。",
+"a) 登录 → b) 切岗位到 R3（配置）→ c) 打开「医院配置」依次填：基本资料 → 院区 → 病种 → 服务与七步（**数清楚恰好 7 步**）→ 惠民活动 → d) 如有 Logo/配图，目录图片上传 → e) 底部「保存并发布」（**一次性生效，没有草稿箱**）→ f) 管理员发放患者二维码后 → g) 发给患者。",
 "",
 "=== 红线 ===",
 "* 绝不替患者上传病历/报告/诊断/用药清单；医疗信息上传必须由患者在患者端自己同意。",
@@ -1529,7 +1877,7 @@ if(!HINT){document.getElementById("caNavBtn")&&document.getElementById("caNavBtn
 var $=function(id){return document.getElementById(id)};
 var navBtn=$("caNavBtn"),panel=$("caPanel"),log=$("caLog"),sug=$("caSug"),txt=$("caInput"),send=$("caSend"),close=$("caClose");
 var his=[{role:"assistant",content:"你好，我是**院方工作台智能助手**。目录配置、权限、发布步骤我都熟，但最终还要你自己提交和审核。"}],busy=false;
-function openPanel(){panel.classList.toggle("open");if(panel.classList.contains("open")){txt.focus();render();}}
+function openPanel(){if(window.__CARE_STAFF_TIER__==="basic")return;panel.classList.toggle("open");if(panel.classList.contains("open")){txt.focus();render();}}
 navBtn&&navBtn.addEventListener("click",openPanel);
 close.addEventListener("click",function(){panel.classList.remove("open");});
 function render(){
@@ -1540,22 +1888,22 @@ sug.innerHTML="";
 if(his.length<=1){
   [{t:"首次进来做什么？",q:"我是医院管理员，第一次用院方工作台，告诉我从登录到能让患者看到功能的完整步骤"},
    {t:"什么角色能改目录？",q:"R1-R6 各角色能做什么？谁能改公开目录、谁只能看、谁不能发布"},
-   {t:"患者码怎么发？",q:"怎么给患者发二维码，7天/3个月/365天三档分别什么时候用"}
+   {t:"患者码怎么发？",q:"患者码的 7 天/3 个月/365 天有效期以及通用版/智能版档位分别怎么配合使用"}
   ].forEach(function(s){var b=document.createElement("button");b.textContent=s.t;b.addEventListener("click",function(){ask(s.q);});sug.appendChild(b);});
 }
 }
 async function ask(q){
-if(busy||!q.trim())return;
+if(busy||!q.trim()||window.__CARE_STAFF_TIER__==="basic")return;
 busy=true;his.push({role:"user",content:q.trim()});var dot=document.createElement("div");dot.className="ca-b a";dot.textContent="正在查…";log.appendChild(dot);log.scrollTop=log.scrollHeight;txt.value="";send.disabled=true;render();
 try{
-  var body={text:q.trim(),chat:"web:staff-assistant",assistant_hint:HINT};
-  var token=localStorage.getItem("staff_token")||localStorage.getItem("care_token")||"";
+  var body={text:q.trim(),chat:"web:staff-assistant",tenant_id:window.__CARE_STAFF_TENANT__||undefined,assistant_hint:HINT};
+  var token=sessionStorage.getItem("care.staff.token")||localStorage.getItem("staff_token")||localStorage.getItem("care_token")||"";
   if(token)body.token=token;
   if(window.CA)body.uid=window.CA.uid;
   var r=await fetch((window.CA?window.CA.base():(window.API_BASE||""))+"/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
   var j=await r.json().catch(function(){return{};});
   if(j.ok&&j.reply){his.push({role:"assistant",content:j.reply});dot.remove();if(window.CA)window.CA.refreshReminders();}
-  else{dot.textContent="抱歉，暂时没拿到回复。请稍后再问。";dot.setAttribute("data-err","");}
+  else{dot.textContent=(j&&j.msg)||"抱歉，暂时没拿到回复。请稍后再问。";dot.setAttribute("data-err","");}
 }catch(e){dot.textContent="网络好像断了，你切一下网再试。";dot.setAttribute("data-err","");}
 busy=false;send.disabled=false;render();
 }

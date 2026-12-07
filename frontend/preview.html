@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>就医伴侣 · 三端效果预览</title>
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; frame-src 'self'; connect-src 'self'; base-uri 'none'">
+<style>
+:root{
+  --bg:#0f172a;
+  --bar:#1e293b;
+  --line:rgba(148,163,184,.22);
+  --ink:#f8fafc;
+  --muted:#94a3b8;
+  --cyan:#0ea5e9;
+  --teal:#14b8a6;
+  --blue:#3b82f6;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:13px/1.4 "PingFang SC","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif}
+.shell{height:100%;display:flex;flex-direction:column}
+.toolbar{
+  flex:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  padding:8px 12px;background:var(--bar);border-bottom:1px solid var(--line);
+}
+.group{display:flex;align-items:center;gap:4px;background:rgba(15,23,42,.55);padding:3px;border-radius:8px;border:1px solid var(--line)}
+.btn{
+  border:0;background:transparent;color:var(--muted);
+  padding:6px 11px;min-height:34px;border-radius:6px;font:inherit;font-weight:600;
+  cursor:pointer;white-space:nowrap;text-decoration:none;display:inline-flex;align-items:center;gap:5px;
+}
+.btn:hover{color:var(--ink)}
+.btn[aria-pressed="true"][data-portal="patient"]{background:var(--cyan);color:#082f49}
+.btn[aria-pressed="true"][data-portal="staff"]{background:var(--teal);color:#042f2e}
+.btn[aria-pressed="true"][data-portal="console"]{background:var(--blue);color:#fff}
+.btn[aria-pressed="true"][data-size]{background:#334155;color:#fff}
+.btn.link{background:rgba(255,255,255,.07);color:var(--ink);border:1px solid var(--line)}
+.btn.link:hover{background:rgba(255,255,255,.14)}
+.sp{flex:1}
+.stage{
+  flex:1;min-height:0;overflow:auto;
+  display:flex;justify-content:center;align-items:stretch;
+  padding:0;background:#0b1120;
+}
+.stage.framed{padding:16px}
+.frame-wrap{
+  width:100%;height:100%;background:#fff;overflow:hidden;
+  transition:width .2s ease;
+}
+.stage.framed .frame-wrap{
+  border-radius:16px;
+  border:1px solid rgba(148,163,184,.35);
+  box-shadow:0 24px 64px rgba(0,0,0,.45);
+}
+iframe{display:block;width:100%;height:100%;border:0;background:#f4f6f9}
+.status{font-size:12px;color:var(--muted);white-space:nowrap}
+@media(max-width:640px){
+  .size-group,.status{display:none}
+  .toolbar{padding:6px 8px;gap:6px}
+  .btn{padding:6px 9px;min-height:36px;font-size:12px}
+}
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="toolbar">
+    <div class="group" role="tablist" aria-label="切换三端预览入口">
+      <button class="btn" type="button" data-portal="patient" aria-pressed="false">患者端</button>
+      <button class="btn" type="button" data-portal="staff" aria-pressed="true">医院工作台</button>
+      <button class="btn" type="button" data-portal="console" aria-pressed="false">管理控制台</button>
+    </div>
+
+    <div class="group size-group" aria-label="切换设备宽度">
+      <button class="btn" type="button" data-size="full" aria-pressed="true">全屏</button>
+      <button class="btn" type="button" data-size="390px" aria-pressed="false">手机 390</button>
+      <button class="btn" type="button" data-size="768px" aria-pressed="false">平板 768</button>
+      <button class="btn" type="button" data-size="1280px" aria-pressed="false">电脑 1280</button>
+    </div>
+
+    <span class="status" id="status">正在准备演示会话…</span>
+    <div class="sp"></div>
+
+    <a class="btn link" id="openStandalone" href="/staff" target="_self">单独全屏打开</a>
+  </header>
+
+  <div class="stage" id="stage">
+    <div class="frame-wrap" id="frameWrap">
+      <iframe id="frame" title="页面预览" src="about:blank"></iframe>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var params = new URLSearchParams(window.location.search);
+  var rawPortal = params.get('p');
+  var portal = rawPortal === 'console' ? 'console' : rawPortal === 'patient' ? 'patient' : 'staff';
+  var size = 'full';
+  var frame = document.getElementById('frame');
+  var stage = document.getElementById('stage');
+  var wrap = document.getElementById('frameWrap');
+  var statusEl = document.getElementById('status');
+  var standalone = document.getElementById('openStandalone');
+
+  function safeSet(store, k, v) { try { store.setItem(k, v); } catch (e) {} }
+  function safeDel(store, k) { try { store.removeItem(k); } catch (e) {} }
+
+  function portalPath(p, embed) {
+    if (p === 'patient') {
+      return '/' + (embed ? '?embed=1' : '');
+    }
+    if (p === 'console') {
+      return '/console' + (embed ? '?embed=1' : '');
+    }
+    return '/staff' + (embed ? '?embed=1' : '');
+  }
+
+  function syncToolbar() {
+    document.querySelectorAll('[data-portal]').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(b.getAttribute('data-portal') === portal));
+    });
+    document.querySelectorAll('[data-size]').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(b.getAttribute('data-size') === size));
+    });
+    standalone.href = portalPath(portal, false);
+    if (size === 'full') {
+      stage.classList.remove('framed');
+      wrap.style.width = '100%';
+    } else {
+      stage.classList.add('framed');
+      wrap.style.width = size;
+    }
+  }
+
+  var fallbackEl = null;
+  function clearFallback() {
+    if (fallbackEl && fallbackEl.parentNode) fallbackEl.parentNode.removeChild(fallbackEl);
+    fallbackEl = null;
+  }
+  function showFallback() {
+    clearFallback();
+    fallbackEl = document.createElement('div');
+    fallbackEl.style.cssText = 'position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;background:rgba(15,23,42,.95);color:#f8fafc;z-index:20';
+    var h = document.createElement('div');
+    h.style.cssText = 'font-size:16px;font-weight:700;margin-bottom:8px';
+    h.textContent = '当前浏览器拦截了双层内嵌框架';
+    var d = document.createElement('div');
+    d.style.cssText = 'font-size:13px;color:#cbd5e1;max-width:340px;line-height:1.6;margin-bottom:16px';
+    d.textContent = '手机或平板浏览器的隐私策略可能会阻止框架页携带演示凭证，请直接全屏打开当前入口（底部悬浮条可随时切换三端）。';
+    var a = document.createElement('a');
+    a.href = portalPath(portal, false);
+    a.target = '_self';
+    a.textContent = '立即全屏进入当前入口';
+    a.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;padding:10px 20px;border-radius:8px;background:#0ea5e9;color:#fff;font-weight:600;text-decoration:none;font-size:14px';
+    fallbackEl.appendChild(h);
+    fallbackEl.appendChild(d);
+    fallbackEl.appendChild(a);
+    wrap.style.position = 'relative';
+    wrap.appendChild(fallbackEl);
+  }
+
+  frame.addEventListener('load', function () {
+    try {
+      var doc = frame.contentDocument || (frame.contentWindow && frame.contentWindow.document);
+      if (!doc || !doc.body || !doc.body.children || doc.body.children.length === 0) {
+        showFallback();
+      } else {
+        clearFallback();
+      }
+    } catch (err) {
+      showFallback();
+    }
+  });
+
+  function loadPortal() {
+    clearFallback();
+    safeDel(sessionStorage, 'care.preview.manual');
+    safeDel(localStorage, 'care.preview.manual');
+    syncToolbar();
+    var target = portalPath(portal, true) + (portal === 'patient' ? '&_t=' : '?_t=') + Date.now();
+    frame.src = target;
+    try {
+      var nextUrl = new URL(window.location.href);
+      nextUrl.searchParams.set('p', portal);
+      history.replaceState(null, '', nextUrl.toString());
+    } catch (e) {}
+  }
+
+  function ensureDemoSession() {
+    statusEl.textContent = '正在注入本地演示登录…';
+    safeDel(sessionStorage, 'care.preview.manual');
+    safeDel(localStorage, 'care.preview.manual');
+    return fetch('/api/preview/demo-session', { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (d && d.ok) {
+          if (d.patient_token) {
+            safeSet(localStorage, 'companion.auth.token', d.patient_token);
+            safeSet(localStorage, 'companion.auth.user', d.patient_user || 'demo-patient');
+            safeSet(localStorage, 'companion.auth.staff', '0');
+            safeDel(sessionStorage, 'companion.guest');
+          }
+          if (d.staff_token) {
+            safeSet(sessionStorage, 'care.staff.token', d.staff_token);
+            safeSet(sessionStorage, 'care.staff.user', d.staff_user || 'demo-r3');
+          }
+          if (d.admin_token) {
+            safeSet(sessionStorage, 'care.console.sess', d.admin_token);
+          }
+          statusEl.textContent = '三端已自动演示登录（本地预览沙箱）';
+        } else {
+          statusEl.textContent = '已就绪';
+        }
+      })
+      .catch(function () {
+        statusEl.textContent = '演示会话未加载，将尝试直接进入';
+      });
+  }
+
+  document.querySelectorAll('[data-portal]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      portal = b.getAttribute('data-portal') || 'staff';
+      ensureDemoSession().then(loadPortal);
+    });
+  });
+
+  document.querySelectorAll('[data-size]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      size = b.getAttribute('data-size') || 'full';
+      syncToolbar();
+    });
+  });
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.getRegistrations().then(function (rs) {
+      rs.forEach(function (r) { r.unregister(); });
+    }).catch(function () {});
+  }
+
+  ensureDemoSession().then(loadPortal);
+})();
+</script>
+</body>
+</html>

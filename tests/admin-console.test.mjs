@@ -97,3 +97,30 @@ test("登录后可看概览、脱敏 Token、审计和备份，退出后会话�
   assert.equal((await adminCall(env, "/api/admin/session", { token, ip })).status, 401);
   assert.equal((await adminCall(env, "/api/admin/tokens", { token, ip })).status, 401);
 });
+
+test("审计日志过滤损坏空记录、支持超过300条按最新排序并可清理登录冗余", async () => {
+  const env = { ...careEnv(), ADMIN_KEY: ADMIN };
+  const ip = "10.0.0.9";
+  env.KV.seed("audit:console:2026-01-01:corrupt-1", "{bad json");
+  env.KV.seed("audit:console:2026-01-01:empty-1", {});
+  for (let i = 0; i < 320; i++) {
+    const id = String(i).padStart(4, "0");
+    env.KV.seed("audit:console:2026-02-01:17000000" + id + "-aa", { op: "staff-login", detail: "u" + id, at: 1700000000000 + i, ip });
+  }
+  env.KV.seed("audit:console:2099-12-07:9999999999999-zz", { op: "config-save", detail: "hosp-1 v2", at: 4100000000000, ip });
+
+  const { token } = await (await login(env, ADMIN, ip)).json();
+  const audit = await (await adminCall(env, "/api/admin/audit", { token, ip })).json();
+  assert.equal(audit.rows.every((r) => Boolean(r && r.op)), true);
+  assert.equal(audit.rows.some((r) => r.op === "config-save" && r.detail === "hosp-1 v2"), true);
+  assert.equal(audit.rows[0].op, "config-save");
+
+  const pruned = await (await adminCall(env, "/api/admin/audit/prune", { method: "POST", token, body: {}, ip })).json();
+  assert.equal(pruned.ok, true);
+  assert.ok(pruned.removed > 0);
+  assert.equal(await env.KV.get("audit:console:2026-01-01:corrupt-1"), null);
+  assert.equal(await env.KV.get("audit:console:2026-01-01:empty-1"), null);
+  const keep = await env.KV.get("audit:console:2099-12-07:9999999999999-zz", "json");
+  assert.equal(keep.op, "config-save");
+});
+

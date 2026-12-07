@@ -409,9 +409,18 @@ async function adminSessionUser(env, request, bodyToken) {
 }
 async function adminAudit(env, op, detail, ip) {
   try {
-    const day = new Date().toISOString().slice(0, 10);
-    const key = "audit:console:" + day + ":" + Date.now() + "-" + rand(4);
-    await env.KV.put(key, JSON.stringify({ op, detail: String(detail || ""), at: Date.now(), ip: String(ip || "") }), { expirationTtl: 180 * 24 * 3600 });
+    const now = Date.now();
+    const day = new Date(now).toISOString().slice(0, 10);
+    const cleanOp = String(op || "").trim();
+    if (!cleanOp) return;
+    let cleanDetail = String(detail || "").trim();
+    if (!cleanDetail && cleanOp === "login") cleanDetail = "管理员登录控制台";
+    if (!cleanDetail && cleanOp === "logout") cleanDetail = "管理员退出控制台";
+    const cleanIp = String(ip || "").trim();
+    const key = "audit:console:" + day + ":" + now + "-" + rand(4);
+    const rec = { op: cleanOp, detail: cleanDetail, at: now, ip: cleanIp };
+    const meta = { op: cleanOp, detail: cleanDetail.slice(0, 200), at: now, ip: cleanIp.slice(0, 64) };
+    await env.KV.put(key, JSON.stringify(rec), { expirationTtl: 180 * 24 * 3600, metadata: meta });
   } catch (e) { /* 审计失败不阻断操作 */ }
 }
 // ---- 医院订阅与两类二维码：患者有效期、医院续期分开存储，不接真实支付 ----
@@ -461,6 +470,29 @@ function billingExpiry(start, plan) {
 function billingSubscriptionState(sub, now = Date.now()) {
   if (!sub || !Number(sub.expires_at) || Number(sub.expires_at) <= now) return "expired";
   return sub.status === "active" ? "active" : "expired";
+}
+function normalizeCareTier(value) {
+  return String(value == null ? "" : value).trim().toLowerCase() === "basic" ? "basic" : "up";
+}
+function parseExplicitCareTier(value) {
+  const v = String(value == null ? "" : value).trim().toLowerCase();
+  return v === "basic" || v === "up" ? v : "";
+}
+function careTierLabel(tier) {
+  return normalizeCareTier(tier) === "basic" ? "通用版（全功能·无智能端）" : "智能版（含 AI 智能端）";
+}
+async function careTenantTier(env, tenantId) {
+  if (!env || !env.KV || !tenantId) return "up";
+  const catalog = await env.KV.get("care:catalog:" + tenantId, "json").catch(() => null);
+  if (catalog && Object.prototype.hasOwnProperty.call(catalog, "tier") && catalog.tier !== "") {
+    return normalizeCareTier(catalog.tier);
+  }
+  const sub = await env.KV.get("sub:" + tenantId, "json").catch(() => null);
+  if (sub && sub.tier) return normalizeCareTier(sub.tier);
+  return "up";
+}
+function careTierForbiddenResponse() {
+  return json({ ok: false, code: "TIER_UPGRADE_REQUIRED", msg: "当前医院为通用版（不含智能端），升级智能版后可使用 AI 智能服务" }, 403);
 }
 async function billingSubscription(env, tenantId) {
   const sub = await env.KV.get("sub:" + tenantId, "json").catch(() => null);
@@ -606,12 +638,15 @@ function billingToken(value) {
   const token = String(value || "").trim();
   return /^[A-Za-z0-9_-]{8,128}$/.test(token) ? token : "";
 }
-function billingSubscriptionOut(tenantId, sub) {
+function billingSubscriptionOut(tenantId, sub, overrideTier) {
   const value = sub || {};
+  const tier = normalizeCareTier(overrideTier || value.tier);
   return {
     tenant_id: tenantId,
     plan: value.plan || "",
     plan_label: value.plan_label || "",
+    tier,
+    tier_label: careTierLabel(tier),
     status: value.status || "expired",
     state: billingSubscriptionState(value),
     expires_at: Number(value.expires_at) || null,
@@ -654,8 +689,10 @@ async function careAiRateLimit(env, token) {
   }
 }
 function billingAccessOut(rec, origin) {
+  const tier = normalizeCareTier(rec.tier || "up");
   return {
     id: rec.token, tenant_id: rec.tenant_id, plan: rec.plan, plan_label: rec.plan_label,
+    tier, tier_label: careTierLabel(tier),
     created_at: rec.created_at, expires_at: rec.expires_at, first_scan_at: rec.first_scan_at || null,
     last_scan_at: rec.last_scan_at || null, scan_count: Number(rec.scan_count) || 0,
     status: rec.status, state: billingAccessState(rec), price_label: BILLING_PRICE_LABEL,
@@ -906,10 +943,17 @@ async function billingTenantSnapshot(env) {
   ]);
   const map = new Map();
   const ensure = (tenantId) => {
-    if (!map.has(tenantId)) map.set(tenantId, { tenant_id: tenantId, tokens: 0, patient_qr: 0, renewal_qr: 0, catalog: false, subscription: null });
+    if (!map.has(tenantId)) map.set(tenantId, { tenant_id: tenantId, tokens: 0, patient_qr: 0, renewal_qr: 0, catalog: false, catalog_tier: "", subscription: null });
     return map.get(tenantId);
   };
-  catalogs.forEach((k) => { const id = k.name.split(":")[2]; if (id) ensure(id).catalog = true; });
+  for (const k of catalogs) {
+    const id = k.name.split(":")[2];
+    if (!id) continue;
+    const row = ensure(id);
+    row.catalog = true;
+    const cat = await env.KV.get(k.name, "json").catch(() => null);
+    if (cat && Object.prototype.hasOwnProperty.call(cat, "tier") && cat.tier !== "") row.catalog_tier = String(cat.tier);
+  }
   qr.forEach((k) => { const id = k.name.split(":")[1]; if (id) ensure(id).tokens++; });
   access.forEach((r) => { if (r.tenant_id) ensure(r.tenant_id).patient_qr++; });
   renewals.forEach((r) => { if (r.tenant_id) ensure(r.tenant_id).renewal_qr++; });
@@ -917,11 +961,19 @@ async function billingTenantSnapshot(env) {
     const tenantId = k.name.slice(4), sub = await env.KV.get(k.name, "json").catch(() => null);
     if (tenantId) ensure(tenantId).subscription = sub;
   }
-  const rows = [...map.values()].map((row) => ({
-    ...row,
-    subscription: billingSubscriptionOut(row.tenant_id, row.subscription),
-    subscription_state: billingSubscriptionState(row.subscription)
-  })).sort((a, b) => a.tenant_id.localeCompare(b.tenant_id));
+  const rows = [...map.values()].map((row) => {
+    const rawTier = row.catalog_tier || (row.subscription && row.subscription.tier) || "";
+    const tier = normalizeCareTier(rawTier);
+    const outSub = billingSubscriptionOut(row.tenant_id, row.subscription, tier);
+    const { catalog_tier: _drop, ...cleanRow } = row;
+    return {
+      ...cleanRow,
+      tier,
+      tier_label: careTierLabel(tier),
+      subscription: outSub,
+      subscription_state: billingSubscriptionState(row.subscription)
+    };
+  }).sort((a, b) => a.tenant_id.localeCompare(b.tenant_id));
   return { rows, access, renewals };
 }
 async function userFromReq(request, env, url, bodyToken) {
@@ -5332,7 +5384,8 @@ function webAdminText(path, data) {
   if (!data || typeof data !== "object") return "接口返回空";
   if (data.ok === false) return "失败：" + String(data.msg || data.code || "未知错误").slice(0, 160);
   if (path === "/api/admin/overview") return "概览：" + JSON.stringify(data.counts || {}).slice(0, 300);
-  if (path === "/api/admin/tenants") return "租户 " + (data.tenants || []).length + " 家：" + (data.tenants || []).slice(0, 40).map((t) => (t.tenant_id || "") + "(" + (t.subscription_state || t.state || "?") + ")").join("、");
+  if (path === "/api/admin/tenants") return "租户 " + (data.tenants || []).length + " 家：" + (data.tenants || []).slice(0, 40).map((t) => (t.tenant_id || "") + "(" + (t.tier_label || "智能版") + "/" + (t.subscription_state || t.state || "?") + ")").join("、");
+  if (path === "/api/admin/tenants/tier") return "已将 " + (data.tenant_id || "") + " 档位切换为 " + (data.tier_label || data.tier || "");
   if (path === "/api/admin/access") return "患者码 " + (data.rows || []).length + " 条：" + (data.rows || []).slice(0, 20).map((r) => (r.tenant_id || "") + " " + (r.plan_label || r.plan || "") + " " + (r.state || r.status || "")).join("；");
   if (path === "/api/admin/renewals") return "续费码 " + (data.rows || []).length + " 条：" + (data.rows || []).slice(0, 20).map((r) => (r.tenant_id || "") + " " + (r.plan_label || r.plan || "") + " " + (r.state || r.status || "")).join("；");
   if (path === "/api/admin/audit") return "审计 " + (data.rows || []).length + " 条：" + (data.rows || []).slice(0, 10).map((r) => (r.op || "") + " " + String(r.detail || "").slice(0, 40)).join("；");
@@ -5348,13 +5401,14 @@ function webAdminText(path, data) {
 }
 // 管理后台工具：run 返回 {ok, text}
 const WEB_ADMIN_TOOLS = [
-  { name: "list_tenants", desc: "查看所有医院租户（tenant_id、订阅状态、到期）", params: "无", run: (c) => webAdminCall(c.env, c.ctx, c.request, c.sess, "GET", "/api/admin/tenants") },
+  { name: "list_tenants", desc: "查看所有医院租户（tenant_id、档位、订阅状态、到期）", params: "无", run: (c) => webAdminCall(c.env, c.ctx, c.request, c.sess, "GET", "/api/admin/tenants") },
+  { name: "set_tenant_tier", write: true, desc: "切换医院版本档位（通用版 basic：全功能不含智能端；智能版 up：含全部功能及AI智能端）", params: "{tenant_id, tier} tier=basic(通用版)|up(智能版)", run: (c, a) => webAdminCall(c.env, c.ctx, c.request, c.sess, "POST", "/api/admin/tenants/tier", { tenant_id: a && a.tenant_id, tier: a && a.tier }) },
   { name: "get_overview", desc: "查看控制台统计概览（租户/二维码/审计/备份计数）", params: "无", run: (c) => webAdminCall(c.env, c.ctx, c.request, c.sess, "GET", "/api/admin/overview") },
   { name: "list_access", desc: "查看患者有效期二维码列表", params: "{tenant_id?} 留空看全部", run: (c, a) => webAdminCall(c.env, c.ctx, c.request, c.sess, "GET", "/api/admin/access" + (a && a.tenant_id ? "?tenant_id=" + encodeURIComponent(String(a.tenant_id)) : "")) },
   { name: "list_audit", desc: "查看最近审计日志", params: "无", run: (c) => webAdminCall(c.env, c.ctx, c.request, c.sess, "GET", "/api/admin/audit") },
   { name: "list_staff", desc: "查看院方人员及角色", params: "无", run: (c) => webAdminCall(c.env, c.ctx, c.request, c.sess, "GET", "/api/admin/staff") },
   { name: "get_config", desc: "读取某医院配置目录", params: "{tenant_id}", run: (c, a) => webAdminCall(c.env, c.ctx, c.request, c.sess, "GET", "/api/admin/config?tenant_id=" + encodeURIComponent(String((a && a.tenant_id) || ""))) },
-  { name: "generate_patient_qr", write: true, desc: "生成患者有效期二维码（同院发新码自动撤销旧 active 码）", params: "{tenant_id, plan} plan=trial7(试用7天)|quarter(3个月)|year(年约1年)", run: (c, a) => webAdminCall(c.env, c.ctx, c.request, c.sess, "POST", "/api/admin/access", { tenant_id: a && a.tenant_id, plan: a && a.plan }) },
+  { name: "generate_patient_qr", write: true, desc: "生成患者有效期二维码（同院发新码自动撤销旧 active 码）", params: "{tenant_id, plan, tier?} plan=trial7|quarter|year; tier=basic|up", run: (c, a) => webAdminCall(c.env, c.ctx, c.request, c.sess, "POST", "/api/admin/access", { tenant_id: a && a.tenant_id, plan: a && a.plan, ...(a && a.tier ? { tier: a.tier } : {}) }) },
   { name: "generate_renewal_qr", write: true, desc: "生成医院续费二维码（院方扫码后管理员确认才生效）", params: "{tenant_id, plan} plan=trial(试用)|year(年约)", run: (c, a) => webAdminCall(c.env, c.ctx, c.request, c.sess, "POST", "/api/admin/renewals", { tenant_id: a && a.tenant_id, plan: a && a.plan }) },
   { name: "confirm_renewal", write: true, desc: "确认续期（续费码已被扫码后）", params: "{token} 续费码 token 或 id", run: (c, a) => webAdminCall(c.env, c.ctx, c.request, c.sess, "POST", "/api/admin/renewals/confirm", { token: a && a.token }) },
   { name: "run_backup", write: true, desc: "立即备份（留空=全部，或指定 tenant_id）", params: "{tenant_id?}", run: (c, a) => webAdminCall(c.env, c.ctx, c.request, c.sess, "POST", "/api/admin/backups/run", (a && a.tenant_id) ? { tenant_id: a.tenant_id } : {}) },
@@ -5444,7 +5498,7 @@ async function runWebToolChat(o) {
   return { reply, steps };
 }
 function inferAdminPath(name) {
-  const m = { list_tenants: "/api/admin/tenants", get_overview: "/api/admin/overview", list_access: "/api/admin/access", list_audit: "/api/admin/audit", list_staff: "/api/admin/staff", get_config: "/api/admin/config", generate_patient_qr: "/api/admin/access", generate_renewal_qr: "/api/admin/renewals", confirm_renewal: "/api/admin/renewals/confirm", run_backup: "/api/admin/backups/run", restore_backup: "/api/admin/backups/restore", clear_tenant: "/api/admin/clear-tenant", clear_test: "/api/admin/clear-test" };
+  const m = { list_tenants: "/api/admin/tenants", set_tenant_tier: "/api/admin/tenants/tier", get_overview: "/api/admin/overview", list_access: "/api/admin/access", list_audit: "/api/admin/audit", list_staff: "/api/admin/staff", get_config: "/api/admin/config", generate_patient_qr: "/api/admin/access", generate_renewal_qr: "/api/admin/renewals", confirm_renewal: "/api/admin/renewals/confirm", run_backup: "/api/admin/backups/run", restore_backup: "/api/admin/backups/restore", clear_tenant: "/api/admin/clear-tenant", clear_test: "/api/admin/clear-test" };
   return m[name] || "";
 }
 // 给 admin 工具预先打上 _path，避免循环里每次推断
@@ -5960,6 +6014,7 @@ async function handle(request, env, ctx) {
         await careActorFromReq(request, env, url, tenantId, userFromReq);
         const access = await careAccessGuard(env, request, tenantId);
         if (access && access.error) return access.error;
+        if ((await careTenantTier(env, tenantId)) === "basic") return careTierForbiddenResponse();
         let upstream = null;
         try { upstream = await proxyFastGptMatch(env, tenantId, optionIds); }
         catch (e) { console.error("[care] FastGPT 匹配失败，回落本地目录：" + String(e && e.message || e).slice(0, 120)); }
@@ -5976,6 +6031,7 @@ async function handle(request, env, ctx) {
         const actor = await careActorFromReq(request, env, url, tenantId, userFromReq);
         const access = await careAccessGuard(env, request, tenantId);
         if (access && access.error) return access.error;
+        if ((await careTenantTier(env, tenantId)) === "basic") return careTierForbiddenResponse();
         const task = await prepareCareTask(b, env, actor);
         const result = await careTaskDo(env, task.task_id, "create", { task });
         return json(result.body, result.status);
@@ -6373,12 +6429,19 @@ async function handle(request, env, ctx) {
       if (path === "/api/admin/overview" && request.method === "GET") {
         const [snapshot, qr, auditKeys, backups] = await Promise.all([
           billingTenantSnapshot(env), adminListAll(env, "qr:", 2000),
-          adminListAll(env, "audit:", 1000), adminListAll(env, "backup:", 500)
+          adminListAll(env, "audit:", 5000), adminListAll(env, "backup:", 500)
         ]);
-        let staffLogins = 0;
+        auditKeys.sort((a, b) => b.name.localeCompare(a.name));
+        let staffLogins = 0, legacyReads = 0;
         for (const k of auditKeys) {
-          const row = await env.KV.get(k.name, "json").catch(() => null);
-          if (row && row.op === "staff-login") staffLogins++;
+          const meta = k.metadata && typeof k.metadata === "object" && k.metadata.op ? k.metadata : null;
+          if (meta) {
+            if (meta.op === "staff-login") staffLogins++;
+          } else if (legacyReads < 15) {
+            legacyReads++;
+            const row = await env.KV.get(k.name, "json").catch(() => null);
+            if (row && row.op === "staff-login") staffLogins++;
+          }
         }
         const counts = {
           tenants: snapshot.rows.length, tokens: qr.length, audits: auditKeys.length, backups: backups.length,
@@ -6395,6 +6458,36 @@ async function handle(request, env, ctx) {
         const snapshot = await billingTenantSnapshot(env);
         return json({ ok: true, tenants: snapshot.rows });
       }
+      if (path === "/api/admin/tenants/tier" && request.method === "POST") {
+        const b = await request.json().catch(() => ({}));
+        let tenantId;
+        try { tenantId = careTenantId(b.tenant_id); }
+        catch (e) { return json({ ok: false, code: "INVALID_TENANT", msg: "医院租户 ID 格式不正确" }, 422); }
+        const tier = parseExplicitCareTier(b.tier);
+        if (!tier) return json({ ok: false, code: "INVALID_TIER", msg: "版本档位只能是 basic（通用版）或 up（智能版）" }, 422);
+        const now = Date.now();
+        const prevSub = await env.KV.get("sub:" + tenantId, "json").catch(() => null);
+        const sub = prevSub
+          ? { ...prevSub, tier, tier_updated_at: now }
+          : { tenant_id: tenantId, plan: "", plan_label: "", status: "expired", created_at: now, expires_at: 0, tier, tier_updated_at: now };
+        await env.KV.put("sub:" + tenantId, JSON.stringify(sub));
+        const catalog = await env.KV.get("care:catalog:" + tenantId, "json").catch(() => null);
+        let catalogUpdated = false;
+        if (catalog && typeof catalog === "object") {
+          const nextCatalog = { ...catalog, tier, catalog_version: "tier-" + now.toString(36) + "-" + rand(4) };
+          await env.KV.put("care:catalog:" + tenantId, JSON.stringify(nextCatalog));
+          catalogUpdated = true;
+        }
+        await adminAudit(env, "tenant-tier", tenantId + " -> " + tier + " (" + careTierLabel(tier) + ")", ip);
+        return json({
+          ok: true,
+          tenant_id: tenantId,
+          tier,
+          tier_label: careTierLabel(tier),
+          catalog_updated: catalogUpdated,
+          subscription: billingSubscriptionOut(tenantId, sub, tier)
+        });
+      }
       if (path === "/api/admin/access" && request.method === "GET") {
         const tenantId = String(url.searchParams.get("tenant_id") || "").trim();
         const rows = (await billingRecords(env, "access")).filter((r) => !tenantId || r.tenant_id === tenantId);
@@ -6407,6 +6500,11 @@ async function handle(request, env, ctx) {
         catch (e) { return json({ ok: false, code: "INVALID_TENANT", msg: "医院租户 ID 格式不正确" }, 422); }
         const plan = billingPlan(b.plan, false);
         if (!plan) return json({ ok: false, code: "INVALID_PLAN", msg: "请选择试用 7 天、3 个月或年约 1 年" }, 422);
+        let explicitTier = "";
+        if (b.tier != null && String(b.tier).trim() !== "") {
+          explicitTier = parseExplicitCareTier(b.tier);
+          if (!explicitTier) return json({ ok: false, code: "INVALID_TIER", msg: "版本档位只能是 basic（通用版）或 up（智能版）" }, 422);
+        }
         const now = Date.now(), token = rand(32);
         // 同一医院发放新码时撤销旧码，避免同院多张有效码并存。
         const previous = (await billingRecords(env, "access")).filter((r) => r.tenant_id === tenantId && billingAccessState(r) === "active");
@@ -6414,18 +6512,32 @@ async function handle(request, env, ctx) {
           await env.KV.put("access:" + old.token, JSON.stringify({ ...old, status: "revoked", revoked_at: now, replaced_by: token }));
         }
         const rec = {
-          tenant_id: tenantId, plan: plan.id, plan_label: plan.label, status: "active",
-          created_at: now, expires_at: billingExpiry(now, plan), first_scan_at: null,
+          tenant_id: tenantId, plan: plan.id, plan_label: plan.label, ...(explicitTier ? { tier: explicitTier } : {}),
+          status: "active", created_at: now, expires_at: billingExpiry(now, plan), first_scan_at: null,
           last_scan_at: null, scan_count: 0, price_label: BILLING_PRICE_LABEL
         };
         await env.KV.put("access:" + token, JSON.stringify(rec));
         let sub = await env.KV.get("sub:" + tenantId, "json").catch(() => null);
         if (!sub) {
-          sub = { tenant_id: tenantId, plan: plan.id, plan_label: plan.label, status: "active", created_at: now, renewed_at: now, expires_at: rec.expires_at };
+          sub = {
+            tenant_id: tenantId, plan: plan.id, plan_label: plan.label,
+            ...(explicitTier ? { tier: explicitTier } : {}),
+            status: "active", created_at: now, renewed_at: now, expires_at: rec.expires_at
+          };
+          await env.KV.put("sub:" + tenantId, JSON.stringify(sub));
+        } else if (explicitTier && sub.tier !== explicitTier) {
+          sub = { ...sub, tier: explicitTier, tier_updated_at: now };
           await env.KV.put("sub:" + tenantId, JSON.stringify(sub));
         }
-        await adminAudit(env, "access-create", tenantId + " " + plan.label, ip);
-        return json({ ok: true, record: billingAccessOut({ ...rec, token }, patientOrigin), subscription: billingSubscriptionOut(tenantId, sub) });
+        if (explicitTier) {
+          const catalog = await env.KV.get("care:catalog:" + tenantId, "json").catch(() => null);
+          if (catalog && typeof catalog === "object" && catalog.tier !== explicitTier) {
+            await env.KV.put("care:catalog:" + tenantId, JSON.stringify({ ...catalog, tier: explicitTier, catalog_version: "tier-" + now.toString(36) + "-" + rand(4) }));
+          }
+        }
+        const effectiveTier = await careTenantTier(env, tenantId);
+        await adminAudit(env, "access-create", tenantId + " " + plan.label + (explicitTier ? " [" + careTierLabel(explicitTier) + "]" : ""), ip);
+        return json({ ok: true, record: billingAccessOut({ ...rec, token }, patientOrigin), subscription: billingSubscriptionOut(tenantId, sub, effectiveTier) });
       }
       if (path === "/api/admin/renewals" && request.method === "GET") {
         const tenantId = String(url.searchParams.get("tenant_id") || "").trim();
@@ -6489,14 +6601,54 @@ async function handle(request, env, ctx) {
         return json({ ok: true, tokens });
       }
       if (path === "/api/admin/audit" && request.method === "GET") {
-        const keys = await adminListAll(env, "audit:", 300);
+        const keys = await adminListAll(env, "audit:", 5000);
         keys.sort((a, b) => b.name.localeCompare(a.name));
         const rows = [];
-        for (const k of keys.slice(0, 200)) {
-          const v = await env.KV.get(k.name, "json").catch(() => null);
-          rows.push({ key: k.name, ...(v || {}) });
+        let legacyReads = 0;
+        for (const k of keys) {
+          if (rows.length >= 200) break;
+          let v = k.metadata && typeof k.metadata === "object" && k.metadata.op ? k.metadata : null;
+          if (!v) {
+            if (legacyReads >= 35) continue;
+            legacyReads++;
+            v = await env.KV.get(k.name, "json").catch(() => null);
+          }
+          if (!v || typeof v !== "object" || !v.op) continue;
+          rows.push({
+            key: k.name,
+            op: String(v.op),
+            detail: String(v.detail || ""),
+            at: Number(v.at) || 0,
+            ip: String(v.ip || "")
+          });
         }
-        return json({ ok: true, rows });
+        rows.sort((a, b) => (b.at || 0) - (a.at || 0));
+        return json({ ok: true, rows, total_keys: keys.length });
+      }
+      if (path === "/api/admin/audit/prune" && request.method === "POST") {
+        const keys = await adminListAll(env, "audit:", 5000);
+        keys.sort((a, b) => a.name.localeCompare(b.name));
+        const noiseOps = new Set(["login", "logout", "staff-login"]);
+        let opsUsed = 0, removed = 0, candidates = 0;
+        for (const k of keys) {
+          if (opsUsed >= 30) break;
+          let v = k.metadata && typeof k.metadata === "object" && k.metadata.op ? k.metadata : null;
+          let invalid = false;
+          if (!v) {
+            opsUsed++;
+            v = await env.KV.get(k.name, "json").catch(() => null);
+            if (!v || typeof v !== "object" || !v.op) invalid = true;
+          }
+          if (invalid || (v && noiseOps.has(String(v.op)))) {
+            candidates++;
+            if (opsUsed >= 30) break;
+            opsUsed++;
+            await env.KV.delete(k.name).catch(() => {});
+            removed++;
+          }
+        }
+        if (removed > 0) await adminAudit(env, "audit-prune", "清理冗余或无效日志 " + removed + " 条", ip);
+        return json({ ok: true, removed, more: opsUsed >= 30 && candidates > removed });
       }
       if (path === "/api/admin/backups" && request.method === "GET") {
         const keys = await adminListAll(env, "backupmeta:", 300);
@@ -6724,10 +6876,14 @@ async function handle(request, env, ctx) {
         const scanned = { ...rec, first_scan_at: rec.first_scan_at || now, last_scan_at: now, scan_count: Number(rec.scan_count || 0) + 1 };
         await env.KV.put("access:" + token, JSON.stringify(scanned));
       }
+      const publicConfig = billingPublicConfig(normalized, rec.tenant_id);
+      const subTier = parseExplicitCareTier(sub && sub.tier);
+      if (!Object.prototype.hasOwnProperty.call(publicConfig, "tier") && subTier) publicConfig.tier = subTier;
+      const effectiveTier = normalizeCareTier(publicConfig.tier || subTier);
       return json({
         ok: true, tenant_id: rec.tenant_id, plan: rec.plan, plan_label: rec.plan_label,
-        expires_at: rec.expires_at, subscription: billingSubscriptionOut(rec.tenant_id, sub),
-        config: billingPublicConfig(normalized, rec.tenant_id), price_label: BILLING_PRICE_LABEL
+        expires_at: rec.expires_at, subscription: billingSubscriptionOut(rec.tenant_id, sub, effectiveTier),
+        config: publicConfig, price_label: BILLING_PRICE_LABEL
       });
     }
 
@@ -6741,7 +6897,10 @@ async function handle(request, env, ctx) {
       const isStaff = !!(rec && (rec.staff === true || roles.length > 0));
       if (!isStaff) return json({ ok: false, code: "STAFF_FORBIDDEN", msg: "该账号没有院方权限，请联系管理员开通" }, 403);
       const allowed = roles.length ? [...new Set(roles)].sort() : ["R1", "R2", "R3", "R4", "R5", "R6"];
-      return json({ ok: true, user: username, roles: allowed, tenant_ids: [...new Set(scopes.map((s) => s.tenant_id))], scopes });
+      const tenantIds = [...new Set(scopes.map((s) => s.tenant_id))];
+      const tenantTiers = {};
+      for (const tid of tenantIds) tenantTiers[tid] = await careTenantTier(env, tid);
+      return json({ ok: true, user: username, roles: allowed, tenant_ids: tenantIds, tenant_tiers: tenantTiers, scopes });
     }
     if (path === "/api/staff/events" && request.method === "GET") {
       const ctxStaff = await staffContext(env, request, url);
@@ -6851,6 +7010,11 @@ async function handle(request, env, ctx) {
         if (current && Object.prototype.hasOwnProperty.call(current, key)) merged[key] = current[key];
         else delete merged[key];
       }
+      if (!Object.prototype.hasOwnProperty.call(merged, "tier")) {
+        const sub = await env.KV.get("sub:" + tenantId, "json").catch(() => null);
+        const subTier = parseExplicitCareTier(sub && sub.tier);
+        if (subTier) merged.tier = subTier;
+      }
       let normalized;
       try { normalized = validateCareCatalog(merged); }
       catch (e) { return json({ ok: false, code: "INVALID_CATALOG", msg: String(e && e.message || e) }, 422); }
@@ -6907,8 +7071,36 @@ async function handle(request, env, ctx) {
       const selected = staffTenant(ctxStaff, url.searchParams.get("tenant_id"));
       if (selected.error) return selected.error;
       const tenantId = selected.tenantId, sub = await env.KV.get("sub:" + tenantId, "json").catch(() => null);
+      const tier = await careTenantTier(env, tenantId);
       const rows = (await billingRecords(env, "renew")).filter((r) => r.tenant_id === tenantId);
-      return json({ ok: true, tenant_id: tenantId, subscription: billingSubscriptionOut(tenantId, sub), renewals: rows.map((r) => billingRenewalOut(r, patientOrigin)), price_label: BILLING_PRICE_LABEL });
+      return json({ ok: true, tenant_id: tenantId, tier, tier_label: careTierLabel(tier), subscription: billingSubscriptionOut(tenantId, sub, tier), renewals: rows.map((r) => billingRenewalOut(r, patientOrigin)), price_label: BILLING_PRICE_LABEL });
+    }
+    if (path === "/api/staff/redeem" && request.method === "POST") {
+      const ctxStaff = await staffContext(env, request, url);
+      if (ctxStaff.error) return ctxStaff.error;
+      if (!ctxStaff.roles.includes("R5") && !ctxStaff.roles.includes("R3")) return json({ ok: false, code: "STAFF_ROLE_FORBIDDEN", msg: "只有 R5 前台核销或 R3 岗位可以进行奖项核销" }, 403);
+      const b = await request.json().catch(() => ({})), selected = staffTenant(ctxStaff, b.tenant_id);
+      if (selected.error) return selected.error;
+      const tenantId = selected.tenantId;
+      const activity = String(b.activity || b.activity_id || "").trim();
+      const prize = String(b.prize || "").trim();
+      const patientName = String(b.patient_name || "").trim();
+      const phoneTail = String(b.phone_tail || "").trim();
+      if (!activity || !prize) return json({ ok: false, code: "INVALID_REDEMPTION", msg: "请填写活动名称与奖项" }, 422);
+      const eventId = "red-" + Date.now().toString(36) + "-" + rand(6);
+      const ev = {
+        id: eventId,
+        kind: "redeem",
+        occurred_at: new Date().toISOString(),
+        activity,
+        prize,
+        patient_name: patientName || undefined,
+        phone_tail: phoneTail || undefined
+      };
+      const saved = await careEventSave(env, tenantId, [ev]);
+      if (saved.rejected.length > 0) return json({ ok: false, code: "REDEMPTION_REJECTED", msg: "核销记录校验失败: " + saved.rejected[0].reason }, 422);
+      await adminAudit(env, "staff-redeem", tenantId + " 核销人:" + ctxStaff.username + " 活动:" + activity + " 奖项:" + prize, request.headers.get("CF-Connecting-IP") || "0");
+      return json({ ok: true, tenant_id: tenantId, event_id: eventId, msg: "核销登记成功" });
     }
     if (path === "/api/staff/renewals/scan" && request.method === "POST") {
       const ctxStaff = await staffContext(env, request, url);
@@ -6941,6 +7133,7 @@ async function handle(request, env, ctx) {
       catch (e) { if (e instanceof CareHttpError) return medicalFail(e.code || "FORBIDDEN", e.message, e.status || 403); throw e; }
       const access = await carePatientAccess(env, b.access || request.headers.get("X-Care-Access"), tenantId);
       if (access.error) return access.error;
+      if ((await careTenantTier(env, tenantId)) === "basic") return careTierForbiddenResponse();
       if (b.consent !== true) return medicalFail("MEDICAL_CONSENT_REQUIRED", "请先勾选同意后再整理");
       if (!medicalKeyBytes(env)) return medicalFail("MEDICAL_KEY_MISSING", "医疗加密密钥未配置，暂不能保存摘要", 503);
       const text = String(b.text == null ? "" : b.text).trim();
@@ -7012,6 +7205,7 @@ async function handle(request, env, ctx) {
       if (canonical !== "P-ASSIST") return json({ ok: false, code: "CARE_ROLE_FORBIDDEN", msg: "患者码只能使用患者陪伴助手" }, 403);
       const access = await carePatientAccess(env, b.access || b.access_token || url.searchParams.get("access"), b.tenant_id || url.searchParams.get("tenant_id"));
       if (access.error) return access.error;
+      if ((await careTenantTier(env, access.rec.tenant_id)) === "basic") return careTierForbiddenResponse();
       try {
         if (!(await careAiRateLimit(env, access.token))) return json({ ok: false, code: "AI_RATE_LIMITED", msg: "调用过于频繁，请一分钟后再试" }, 429);
         // 患者主面板：明确的提醒意图 → 走提醒工具循环（AI 真的帮记，右上角铃铛能看到、到点通知）；
@@ -7086,6 +7280,17 @@ async function handle(request, env, ctx) {
         const staffRoles = rec && Array.isArray(rec.staff_roles) ? rec.staff_roles.map((x) => String(x).toUpperCase()) : [];
         const roleAllowed = staffRoles.length ? (staffRoles.indexOf(roleId) >= 0 || staffRoles.indexOf(canonical) >= 0) : !!(rec && rec.staff === true);
         if (roleId !== "R1" && !roleAllowed) return json({ ok: false, code: "CARE_ROLE_FORBIDDEN", msg: "该角色只对院方账号开放" }, 403);
+        const requestedTenant = String(b.tenant_id || "").trim();
+        if (requestedTenant) {
+          let tid;
+          try { tid = careTenantId(requestedTenant); }
+          catch (e) { return json({ ok: false, code: "INVALID_TENANT", msg: "医院租户 ID 格式不正确" }, 422); }
+          if (!scopes.some((s) => s.tenant_id === tid)) return json({ ok: false, code: "CARE_SCOPE_FORBIDDEN", msg: "该账号没有这家医院的权限" }, 403);
+          if ((await careTenantTier(env, tid)) === "basic") return careTierForbiddenResponse();
+        } else {
+          const scopeTiers = await Promise.all([...new Set(scopes.map((s) => s.tenant_id))].map((tid) => careTenantTier(env, tid)));
+          if (scopeTiers.length && scopeTiers.every((t) => t === "basic")) return careTierForbiddenResponse();
+        }
         try {
           const r = await runCareChat(
             { env, role: canonical, text, history: b.history, l2: b.l2, budget_ms: b.budget_ms, assistant_hint: assistantHint },
@@ -7096,6 +7301,17 @@ async function handle(request, env, ctx) {
       }
       const user = await userFromReq(request, env, url, String(b.token || "")).catch(() => null);
       const who = String(user || b.who || "web"), chat = String(b.chat || b.chat_id || ("web:" + who));
+      if (chat === "web:staff-assistant" && user && env.KV) {
+        const staffRec = await env.KV.get("user:" + user, "json").catch(() => null);
+        const staffScopes = staffRec && Array.isArray(staffRec.care_scopes) ? staffRec.care_scopes.filter((s) => s && typeof s.tenant_id === "string" && s.tenant_id) : [];
+        const reqTenant = String(b.tenant_id || "").trim();
+        if (reqTenant && staffScopes.some((s) => s.tenant_id === reqTenant)) {
+          if ((await careTenantTier(env, reqTenant)) === "basic") return careTierForbiddenResponse();
+        } else if (staffScopes.length) {
+          const scopeTiers = await Promise.all([...new Set(staffScopes.map((s) => s.tenant_id))].map((tid) => careTenantTier(env, tid)));
+          if (scopeTiers.length && scopeTiers.every((t) => t === "basic")) return careTierForbiddenResponse();
+        }
+      }
       // 网页来源：控制台走工具循环（管理后台接口 + 提醒，需 admin sess）；其他端只开放自己的提醒工具；都没有则退回纯聊天（带 M2 医疗红线）
       if (/^web:/.test(chat)) {
         const isConsole = chat === "web:console-assistant";
