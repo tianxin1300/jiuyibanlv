@@ -3,102 +3,445 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>就医伴侣 · 院方工作台</title>
 <meta name="robots" content="noindex,nofollow">
-<meta name="theme-color" content="#f6f8fb">
+<meta name="theme-color" content="#f4f6f9">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; img-src data: blob:; base-uri 'none'; form-action 'none'">
 <script src="deploy-config.js"></script>
 <script src="ca-extras.js"></script>
 <style>
-:root{--bg:#f6f8fb;--card:#fff;--ink:#0f172a;--muted:#64748b;--line:#e5eaf2;--accent:#0d9488;--accent-soft:#e6fffa;--ok:#16a34a;--warn:#d97706;--danger:#dc2626;--r:14px}
+:root{
+  --bg:#f4f6f9;
+  --surface:#ffffff;
+  --surface-sub:#f8fafc;
+  --ink:#0f172a;
+  --ink-2:#334155;
+  --muted:#64748b;
+  --line:#e2e8f0;
+  --line-soft:#edf2f7;
+  --accent:#0f766e;
+  --accent-hover:#0d5f59;
+  --accent-soft:#f0fdfa;
+  --accent-border:#99f6e4;
+  --ok:#15803d;
+  --ok-bg:#f0fdf4;
+  --ok-line:#bbf7d0;
+  --warn:#b45309;
+  --warn-bg:#fffbeb;
+  --warn-line:#fde68a;
+  --danger:#b91c1c;
+  --danger-bg:#fef2f2;
+  --danger-line:#fecaca;
+  --r:12px;
+  --r-sm:8px;
+  --shadow:0 1px 2px rgba(15,23,42,.04),0 6px 20px rgba(15,23,42,.04);
+  --mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;
+}
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%}
-body{background:radial-gradient(1000px 520px at 18% -12%,#e6fffa 0,transparent 60%),var(--bg);color:var(--ink);font:15px/1.6 "PingFang SC","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+body{
+  background:var(--bg);
+  color:var(--ink);
+  font:14px/1.6 "PingFang SC","Noto Sans SC","Microsoft YaHei",-apple-system,BlinkMacSystemFont,sans-serif;
+  -webkit-font-smoothing:antialiased;
+  font-variant-numeric:tabular-nums;
+}
 button,input,textarea,select{font:inherit}
 button{cursor:pointer}
 [hidden]{display:none!important}
-.wrap{max-width:980px;margin:0 auto;padding:24px 18px 80px}
-/* 登录 */
-.login{min-height:100svh;display:grid;place-items:center;padding:24px}
-.login-card{width:100%;max-width:400px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:30px 26px;box-shadow:0 24px 60px rgba(15,23,42,.08)}
-.mark{width:58px;height:58px;border-radius:16px;background:linear-gradient(140deg,#0d9488,#34d399);display:grid;place-items:center;position:relative;box-shadow:0 10px 24px rgba(13,148,136,.28)}
-.mark:before{content:"";width:26px;height:6px;background:#fff;border-radius:2px;position:absolute}
-.mark:after{content:"";width:6px;height:26px;background:#fff;border-radius:2px;position:absolute}
-.login-card h1{font-size:22px;margin:18px 0 4px;letter-spacing:-.3px}
+
+/* 登录页 */
+.login{
+  min-height:100svh;
+  display:grid;
+  place-items:center;
+  padding:24px 16px;
+  background:radial-gradient(900px 460px at 15% -10%,rgba(15,118,110,.08) 0,transparent 65%),var(--bg);
+}
+.login-card{
+  width:100%;
+  max-width:408px;
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:16px;
+  padding:32px 28px;
+  box-shadow:0 20px 50px rgba(15,23,42,.07);
+}
+.mark{
+  width:48px;height:48px;border-radius:12px;
+  background:linear-gradient(145deg,#0f766e,#14b8a6);
+  display:grid;place-items:center;position:relative;
+  box-shadow:0 8px 20px rgba(15,118,110,.22);
+}
+.mark:before,.mark:after{content:"";position:absolute;background:#fff;border-radius:2px}
+.mark:before{width:22px;height:5px}
+.mark:after{width:5px;height:22px}
+.login-card h1{font-size:21px;font-weight:700;margin:18px 0 4px;letter-spacing:-.02em}
 .login-card .sub{color:var(--muted);font-size:13px;margin:0 0 22px}
-label{display:block;font-size:12px;color:var(--muted);margin:12px 0 6px}
-input,textarea,select{width:100%;border:1px solid var(--line);background:#fbfcfe;color:var(--ink);border-radius:10px;padding:11px 12px;outline:none}
-input:focus,textarea:focus,select:focus{border-color:#5eead4;box-shadow:0 0 0 3px rgba(13,148,136,.12)}
-input[type="checkbox"]{width:auto;flex:0 0 auto}
-.cfg-section{border-top:1px solid var(--line);margin-top:18px;padding-top:14px}
-.cfg-section summary{cursor:pointer;font-weight:700}
-.cfg-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
-.cfg-grid .wide{grid-column:1/-1}
-.cfg-item{border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0;background:#fbfcfe}
-.cfg-item h3{font-size:14px;margin:0 0 6px}.cfg-item h4{font-size:13px;margin:10px 0 4px}
-.cfg-check{display:flex;align-items:center;gap:8px;color:var(--ink);margin:10px 0}
-.cfg-image{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px;border:1px dashed var(--line);border-radius:10px;margin:8px 0}
-.cfg-image img{width:120px;height:90px;object-fit:cover;border-radius:8px;background:#e2e8f0}
-.cfg-note{font-size:12px;color:var(--muted);margin:6px 0}.cfg-danger{color:var(--danger)}
-@media(max-width:640px){.cfg-grid{grid-template-columns:1fr}.cfg-grid .wide{grid-column:auto}}
-.btn{border:0;border-radius:10px;background:var(--accent);color:#fff;padding:11px 16px;font-weight:600}
-.btn:disabled{opacity:.55;cursor:not-allowed}
-.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
-.btn.small{padding:6px 10px;font-size:12px;border-radius:8px}
-.msg{font-size:13px;margin:12px 0 0;min-height:20px}
+
+/* 表单控件 */
+label{display:block;font-size:12px;font-weight:600;color:var(--ink-2);margin:14px 0 6px}
+input,textarea,select{
+  width:100%;
+  min-height:40px;
+  border:1px solid var(--line);
+  background:var(--surface-sub);
+  color:var(--ink);
+  border-radius:var(--r-sm);
+  padding:9px 12px;
+  outline:none;
+  transition:border-color .15s,box-shadow .15s,background .15s;
+}
+input:focus,textarea:focus,select:focus{
+  background:var(--surface);
+  border-color:var(--accent);
+  box-shadow:0 0 0 3px rgba(15,118,110,.12);
+}
+input[type="checkbox"]{width:16px;height:16px;min-height:0;margin:0;padding:0;accent-color:var(--accent);flex:0 0 auto}
+input[type="color"]{padding:4px 6px;height:40px}
+input[type="file"]{padding:7px 10px;background:var(--surface)}
+
+/* 按钮 */
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  border:1px solid transparent;border-radius:var(--r-sm);
+  background:var(--accent);color:#fff;
+  padding:9px 16px;min-height:40px;font-size:13px;font-weight:600;
+  white-space:nowrap;transition:background .15s,border-color .15s,opacity .15s;
+}
+.btn:hover:not(:disabled){background:var(--accent-hover)}
+.btn:disabled{opacity:.52;cursor:not-allowed}
+.btn.ghost{background:var(--surface);color:var(--ink-2);border-color:var(--line)}
+.btn.ghost:hover:not(:disabled){background:var(--surface-sub);border-color:#cbd5e1;color:var(--ink)}
+.btn.small{padding:6px 11px;min-height:34px;font-size:12px;border-radius:7px}
+.btn.danger-ghost{background:var(--surface);color:var(--danger);border-color:var(--danger-line)}
+.btn.danger-ghost:hover:not(:disabled){background:var(--danger-bg)}
+
+.msg{font-size:13px;margin:10px 0 0;min-height:18px;line-height:1.5}
 .msg.err{color:var(--danger)}.msg.ok{color:var(--ok)}
-.hint{font-size:12px;color:var(--muted);margin:16px 0 0;line-height:1.6}
-/* 工作台 */
-.top{position:sticky;top:0;z-index:5;background:rgba(246,248,251,.86);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
-.top-in{max-width:980px;margin:0 auto;padding:12px 18px;display:flex;align-items:center;gap:12px}
-.brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:-.2px}
-.brand .mark{width:32px;height:32px;border-radius:9px;box-shadow:none}
-.brand .mark:before{width:15px;height:3.5px}.brand .mark:after{width:3.5px;height:15px}
-.brand small{display:block;font-size:11px;color:var(--muted);font-weight:500}
+.hint{font-size:12px;color:var(--muted);margin:14px 0 0;line-height:1.6}
+.mono{font-family:var(--mono);font-size:12px}
 .sp{flex:1}
-.sess{font-size:12px;color:var(--muted);text-align:right;line-height:1.4;white-space:pre-line}
-.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px;margin:16px 0}
-.card h2{font-size:16px;margin:0 0 4px}
-.card .sub{font-size:13px;color:var(--muted);margin:0 0 14px}
-.gl{font-size:11px;letter-spacing:.06em;color:var(--muted);text-transform:uppercase;margin:14px 0 8px}
-.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-.role{text-align:left;border:1px solid var(--line);background:#fbfcfe;border-radius:12px;padding:12px;color:var(--ink)}
-.role em{display:block;font-style:normal;font-size:11px;color:var(--muted)}
-.role b{display:block;font-size:14px;margin:2px 0 4px}
-.role small{display:block;font-size:11px;color:var(--muted);line-height:1.5}
-.role[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);box-shadow:0 0 0 2px rgba(13,148,136,.12)}
-.role:disabled{opacity:.5;cursor:not-allowed}
-.chat{max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:12px;background:#fbfcfe;padding:12px;margin:12px 0}
-.m{font-size:13px;line-height:1.65;padding:8px 11px;border-radius:10px;margin:0 0 8px;white-space:pre-wrap;word-break:break-word}
-.m.me{background:#e0f2fe;margin-left:18%}
-.m.ai{background:#fff;border:1px solid var(--line);margin-right:8%}
-.m.err{background:#fdecec;color:#b91c1c}
+
+/* 状态标签（非胶囊，克制方形微标签） */
+.chip{
+  display:inline-flex;align-items:center;gap:4px;
+  border-radius:6px;padding:2px 8px;font-size:11px;font-weight:600;
+  background:var(--surface-sub);color:var(--ink-2);border:1px solid var(--line);
+  white-space:nowrap;
+}
+.chip.ok{background:var(--ok-bg);color:var(--ok);border-color:var(--ok-line)}
+.chip.warn{background:var(--warn-bg);color:var(--warn);border-color:var(--warn-line)}
+.chip.bad{background:var(--danger-bg);color:var(--danger);border-color:var(--danger-line)}
+
+/* 工作台 App Shell */
+.app-shell{min-height:100svh;display:flex;flex-direction:column}
+.top{
+  position:sticky;top:0;z-index:20;
+  background:rgba(255,255,255,.94);
+  backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--line);
+}
+.top-in{
+  max-width:1380px;margin:0 auto;
+  padding:8px 20px;min-height:54px;
+  display:flex;align-items:center;gap:10px;
+}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:15px;letter-spacing:-.01em;white-space:nowrap}
+.brand .mark{width:30px;height:30px;border-radius:8px;box-shadow:none}
+.brand .mark:before{width:14px;height:3px}.brand .mark:after{width:3px;height:14px}
+.brand-sub{display:block;font-size:10px;color:var(--muted);font-weight:600;letter-spacing:.06em;line-height:1.2}
+.sess{
+  font-size:12px;color:var(--muted);text-align:right;line-height:1.35;
+  white-space:pre-line;padding-right:4px;
+}
+.top-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.btn-ai{
+  background:var(--accent-soft);color:var(--accent);border:1px solid var(--accent-border);
+  padding:6px 12px;min-height:34px;border-radius:var(--r-sm);font-size:12px;font-weight:600;
+  display:inline-flex;align-items:center;gap:5px;white-space:nowrap;
+}
+.btn-ai:hover{background:#ccfbf1}
+
+/* 平板与手机端横向导航条 */
+.wb-topnav{
+  display:none;
+  background:var(--surface);
+  border-bottom:1px solid var(--line);
+  position:sticky;top:54px;z-index:18;
+}
+.wb-topnav-in{
+  display:flex;gap:4px;overflow-x:auto;padding:0 12px;
+  scrollbar-width:none;-webkit-overflow-scrolling:touch;
+}
+.wb-topnav-in::-webkit-scrollbar{display:none}
+.wb-tab{
+  position:relative;border:0;background:transparent;color:var(--muted);
+  padding:11px 12px;min-height:44px;font-size:13px;font-weight:600;
+  white-space:nowrap;flex-shrink:0;border-bottom:2px solid transparent;
+  transition:color .15s,border-color .15s;
+}
+.wb-tab:hover{color:var(--ink)}
+.wb-tab[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent)}
+
+/* 桌面端双栏主体（左侧边栏 + 右侧内容区） */
+.wb-layout{
+  max-width:1380px;width:100%;margin:0 auto;
+  padding:20px 20px 72px;
+  display:grid;
+  grid-template-columns:236px minmax(0,1fr);
+  gap:20px;
+  align-items:start;
+}
+.wb-side{
+  position:sticky;top:74px;
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:var(--r);
+  padding:14px 10px;
+  box-shadow:var(--shadow);
+}
+.side-meta{
+  padding:6px 10px 12px;margin-bottom:8px;
+  border-bottom:1px solid var(--line-soft);
+}
+.side-meta-label{font-size:11px;font-weight:600;color:var(--muted);letter-spacing:.04em}
+.side-meta-val{font-size:13px;font-weight:700;color:var(--ink);margin-top:2px;word-break:break-all}
+.side-meta-sub{font-size:11px;color:var(--muted);margin-top:2px;word-break:break-all}
+.side-nav{display:flex;flex-direction:column;gap:3px}
+.side-btn{
+  width:100%;text-align:left;border:0;background:transparent;
+  color:var(--ink-2);border-radius:var(--r-sm);
+  padding:10px 12px;min-height:40px;font-size:13px;font-weight:600;
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  white-space:nowrap;transition:background .15s,color .15s;
+}
+.side-btn:hover{background:var(--surface-sub);color:var(--ink)}
+.side-btn[aria-selected="true"]{
+  background:var(--accent-soft);color:var(--accent);
+}
+.side-btn small{font-size:11px;font-weight:500;color:var(--muted)}
+.side-btn[aria-selected="true"] small{color:var(--accent)}
+
+.wb-main{min-width:0}
+.wb-sec{display:none}
+.wb-sec.is-active{display:block}
+
+/* 卡片 */
+.card{
+  background:var(--surface);
+  border:1px solid var(--line);
+  border-radius:var(--r);
+  padding:20px;
+  box-shadow:var(--shadow);
+}
+.card + .card{margin-top:16px}
+.card-hd{
+  display:flex;align-items:flex-start;justify-content:space-between;gap:12px;
+  padding-bottom:14px;margin-bottom:16px;
+  border-bottom:1px solid var(--line-soft);
+}
+.card h2{font-size:16px;font-weight:700;margin:0 0 3px;letter-spacing:-.01em}
+.card .sub{font-size:13px;color:var(--muted);margin:0;line-height:1.55}
+
+/* 岗位助手：桌面左右分栏，平板/手机上下结构 */
+.wb-assist-grid{
+  display:grid;
+  grid-template-columns:340px minmax(0,1fr);
+  gap:16px;
+  align-items:start;
+}
+.wb-assist-grid > .card{margin-top:0}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.role{
+  text-align:left;border:1px solid var(--line);background:var(--surface-sub);
+  border-radius:10px;padding:10px 11px;min-height:62px;color:var(--ink);
+  transition:border-color .15s,background .15s,box-shadow .15s;
+}
+.role:hover:not(:disabled){border-color:#cbd5e1;background:var(--surface)}
+.role em{display:block;font-style:normal;font-size:11px;color:var(--muted);font-family:var(--mono)}
+.role b{display:block;font-size:13px;font-weight:600;margin-top:3px}
+.role[aria-pressed="true"]{
+  border-color:var(--accent);background:var(--accent-soft);
+  box-shadow:0 0 0 2px rgba(15,118,110,.12);
+}
+.role[aria-pressed="true"] em{color:var(--accent)}
+.role:disabled{opacity:.48;cursor:not-allowed}
+
+.chat{
+  height:360px;max-height:52vh;overflow:auto;
+  border:1px solid var(--line);border-radius:10px;
+  background:var(--surface-sub);padding:14px;margin:0 0 12px;
+}
+.m{
+  font-size:13.5px;line-height:1.65;padding:10px 13px;border-radius:10px;
+  margin:0 0 10px;white-space:pre-wrap;word-break:break-word;
+}
+.m:last-child{margin-bottom:0}
+.m.me{background:#e6f4f1;color:var(--ink);margin-left:16%;border:1px solid #cdeae4}
+.m.ai{background:var(--surface);border:1px solid var(--line);margin-right:8%}
+.m.err{background:var(--danger-bg);color:var(--danger);border:1px solid var(--danger-line)}
 .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
 .bar .btn{flex:0 0 auto}
-.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
-.chip{display:inline-block;border-radius:999px;padding:2px 8px;font-size:11px;background:#f1f5f9;color:#475569}
-.chip.ok{background:#e9f9ef;color:#15803d}.chip.bad{background:#fdecec;color:#b91c1c}
-pre.json{margin:10px 0 0;max-height:380px;overflow:auto;background:#0f172a;color:#e2e8f0;border-radius:10px;padding:14px;font-size:12px;line-height:1.55}
-.config-editor{min-height:380px;resize:vertical;background:#0f172a;color:#e2e8f0;font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;tab-size:2}
-.chip.warn{background:#fff6e6;color:#b45309}
-.tw{overflow-x:auto;margin:0 -18px}
+
+/* 医院配置 */
+.cfg-meta-bar{
+  display:flex;flex-wrap:wrap;align-items:center;gap:8px;
+  padding:10px 12px;border-radius:var(--r-sm);
+  background:var(--surface-sub);border:1px solid var(--line-soft);
+  font-size:13px;color:var(--ink-2);margin-bottom:14px;
+}
+.cfg-section{
+  border:1px solid var(--line);border-radius:10px;
+  margin-top:12px;padding:0;background:var(--surface);overflow:hidden;
+}
+.cfg-section summary{
+  cursor:pointer;font-weight:700;font-size:14px;
+  padding:12px 14px;background:var(--surface-sub);
+  list-style:none;display:flex;align-items:center;justify-content:space-between;
+}
+.cfg-section summary::-webkit-details-marker{display:none}
+.cfg-section summary::after{
+  content:"展开";font-size:11px;font-weight:600;color:var(--muted);
+  border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:2px 8px;
+}
+.cfg-section[open] summary{border-bottom:1px solid var(--line-soft)}
+.cfg-section[open] summary::after{content:"收起"}
+.cfg-section-body{padding:12px 14px}
+.cfg-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 14px}
+.cfg-grid .wide{grid-column:1/-1}
+.cfg-item{
+  border:1px solid var(--line);border-radius:10px;
+  padding:12px;margin:10px 0;background:var(--surface-sub);
+}
+.cfg-item summary{background:transparent;padding:2px 0;font-size:13.5px}
+.cfg-item[open] summary{border-bottom:0;margin-bottom:8px}
+.cfg-item h3{font-size:14px;margin:0 0 6px}
+.cfg-item h4{font-size:13px;margin:12px 0 6px;color:var(--ink-2)}
+.cfg-check{
+  display:flex;align-items:center;gap:9px;color:var(--ink);
+  margin:10px 0;min-height:36px;font-size:13px;font-weight:500;
+}
+.cfg-image{
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  padding:12px;border:1px dashed #cbd5e1;border-radius:10px;
+  margin:10px 0;background:var(--surface);
+}
+.cfg-image img{width:112px;height:84px;object-fit:cover;border-radius:8px;background:#e2e8f0;border:1px solid var(--line)}
+.cfg-note{font-size:12px;color:var(--muted);margin:6px 0;line-height:1.5}
+.cfg-danger{color:var(--danger)}
+.cfg-save-bar{
+  position:sticky;bottom:12px;z-index:10;
+  margin-top:16px;padding:12px 14px;
+  background:rgba(255,255,255,.95);backdrop-filter:blur(8px);
+  border:1px solid var(--line);border-radius:10px;
+  box-shadow:0 8px 24px rgba(15,23,42,.08);
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+}
+.cfg-save-bar .msg{margin:0;flex:1;min-width:180px}
+pre.json{
+  margin:10px 0 0;max-height:420px;overflow:auto;
+  background:#0f172a;color:#e2e8f0;border-radius:10px;
+  padding:14px;font-size:12px;line-height:1.55;font-family:var(--mono);
+}
+
+/* 表格与手机卡片自适应 */
+.tw{overflow-x:auto;border:1px solid var(--line-soft);border-radius:10px;margin-top:12px}
 table{width:100%;border-collapse:collapse;font-size:13px}
-th,td{text-align:left;padding:10px 12px;border-bottom:1px solid #eef2f7;white-space:nowrap;vertical-align:middle}
-th{font-size:11px;letter-spacing:.04em;color:var(--muted);font-weight:600;background:#fafcff}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line-soft);white-space:nowrap;vertical-align:middle}
+th{font-size:11px;letter-spacing:.04em;color:var(--muted);font-weight:600;background:var(--surface-sub)}
+tbody tr:hover{background:#fafcfd}
 tr:last-child td{border-bottom:0}
-.empty{padding:22px 8px;text-align:center;color:var(--muted);font-size:13px}
-.member-form{border-top:1px solid var(--line);margin-top:18px;padding-top:8px}
-.role-options{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:6px}
-.role-option{display:flex;align-items:flex-start;gap:8px;margin:0;padding:9px;border:1px solid var(--line);border-radius:10px;color:var(--ink);background:#fbfcfe;cursor:pointer}
-.role-option input{width:auto;flex:0 0 auto;margin:4px 0 0;padding:0}
-.role-option b{display:block;font-size:12px}.role-option small{display:block;color:var(--muted);font-size:11px}
-.subscription{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:12px;border:1px solid var(--line);border-radius:12px;background:#fbfcfe}
+.empty{padding:26px 12px;text-align:center;color:var(--muted);font-size:13px}
+
+/* 本院人员 */
+.member-form{border-top:1px solid var(--line);margin-top:18px;padding-top:12px}
+.role-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
+.role-option{
+  display:flex;align-items:flex-start;gap:8px;margin:0;padding:10px;
+  border:1px solid var(--line);border-radius:var(--r-sm);
+  color:var(--ink);background:var(--surface-sub);cursor:pointer;min-height:48px;
+}
+.role-option input{margin-top:3px}
+.role-option b{display:block;font-size:12.5px}
+.role-option small{display:block;color:var(--muted);font-size:11px;font-family:var(--mono)}
+
+/* 订阅与续费 */
+.subscription{
+  display:flex;gap:12px 18px;align-items:center;flex-wrap:wrap;
+  padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--surface-sub);
+}
 .subscription b{font-size:15px}.subscription span{font-size:13px;color:var(--muted)}
-.renew-detail{display:flex;gap:20px;align-items:center;margin-top:16px;padding:16px;background:#f8fafc;border:1px solid var(--line);border-radius:12px;scroll-margin-top:80px}
-.qr-code{flex:0 0 auto;line-height:0;max-width:100%;overflow:auto}
-.qr-info{flex:1;min-width:0}.qr-info h3{font-size:15px;margin:0 0 4px}.qr-info p{margin:4px 0}
-.renew-url{width:100%;margin:8px 0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;word-break:break-all}
-.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(8px);background:#0f172a;color:#fff;border-radius:10px;padding:9px 16px;font-size:13px;opacity:0;pointer-events:none;transition:.2s;z-index:30}
+.renew-detail{
+  display:flex;gap:20px;align-items:center;margin-top:14px;padding:16px;
+  background:var(--surface-sub);border:1px solid var(--line);border-radius:10px;
+  scroll-margin-top:84px;
+}
+.qr-code{
+  flex:0 0 auto;line-height:0;background:#fff;padding:10px;
+  border:1px solid var(--line);border-radius:10px;max-width:100%;overflow:auto;
+}
+.qr-info{flex:1;min-width:0}
+.qr-info h3{font-size:15px;margin:0 0 6px}
+.qr-info p{margin:4px 0}
+.renew-url{width:100%;margin:8px 0;font-family:var(--mono);font-size:12px}
+
+.toast{
+  position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(8px);
+  background:#0f172a;color:#fff;border-radius:8px;padding:9px 16px;
+  font-size:13px;font-weight:500;opacity:0;pointer-events:none;transition:.2s;z-index:40;
+  box-shadow:0 10px 30px rgba(15,23,42,.22);
+}
 .toast.on{opacity:1;transform:translateX(-50%)}
-@media(max-width:640px){.grid{grid-template-columns:1fr 1fr}.wrap{padding:16px 14px 64px}.sess{display:none}.brand small{display:none}.role-options{grid-template-columns:1fr 1fr}.renew-detail{align-items:flex-start;flex-wrap:wrap}.qr-info{flex-basis:100%}.tw{margin:0 -14px}}
+
+/* 平板端 (<= 1023px): 切换为顶部横向导航条 */
+@media(max-width:1023px){
+  .wb-topnav{display:block}
+  .wb-layout{grid-template-columns:1fr;padding:16px 16px 72px;gap:14px}
+  .wb-side{display:none}
+  .wb-assist-grid{grid-template-columns:1fr}
+  .grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .chat{height:320px}
+}
+
+/* 手机端 (<= 640px): 大触控区、16px防缩放输入、表格转卡片 */
+@media(max-width:640px){
+  input,textarea,select{font-size:16px;min-height:44px}
+  .btn{min-height:44px}
+  .btn.small{min-height:38px;padding:7px 12px}
+  .top-in{padding:8px 12px;gap:6px;min-height:50px}
+  .brand{font-size:14px}
+  .brand-sub,.sess{display:none}
+  .btn-ai{padding:6px 10px;min-height:36px}
+  .wb-topnav{top:50px}
+  .wb-layout{padding:12px 12px 72px}
+  .card{padding:16px 14px;border-radius:10px}
+  .grid{grid-template-columns:1fr 1fr}
+  .cfg-grid{grid-template-columns:1fr}
+  .cfg-grid .wide{grid-column:auto}
+  .role-options{grid-template-columns:1fr 1fr}
+  .renew-detail{flex-direction:column;align-items:stretch;gap:14px}
+  .qr-code{align-self:center}
+  .m.me{margin-left:10%}.m.ai{margin-right:4%}
+
+  /* 表格在手机端自动变为结构化卡片，避免横向挤压 */
+  .tw{border:0;border-radius:0;overflow:visible}
+  .tw table,.tw thead,.tw tbody,.tw tr,.tw th,.tw td{display:block;width:100%;white-space:normal}
+  .tw thead{display:none}
+  .tw tbody{display:flex;flex-direction:column;gap:10px}
+  .tw tr{
+    border:1px solid var(--line);border-radius:10px;
+    background:var(--surface);padding:10px 12px;
+  }
+  .tw td{
+    display:flex;align-items:flex-start;justify-content:space-between;gap:12px;
+    padding:6px 0;border-bottom:1px solid var(--line-soft);text-align:right;font-size:13px;
+  }
+  .tw td:last-child{border-bottom:0;padding-top:8px}
+  .tw td::before{
+    content:attr(data-label);
+    flex:0 0 auto;text-align:left;font-size:12px;font-weight:600;color:var(--muted);
+  }
+  .tw td .btn{margin-left:4px}
+}
 </style></head>
 <body>
 
@@ -117,89 +460,153 @@ tr:last-child td{border-bottom:0}
   </form>
 </section>
 
-<main id="app" class="wrap" hidden>
-  <header class="top" style="margin:-24px -18px 0">
+<div id="app" class="app-shell" hidden>
+  <header class="top">
     <div class="top-in">
-      <div class="brand"><span class="mark" aria-hidden="true"></span><span>院方工作台<small>HOSPITAL STAFF</small></span></div>
-      <button id="caNavBtn" type="button" title="AI 助手" aria-label="AI 助手" style="margin-left:-4px;border:1px solid rgba(13,148,136,.4);background:var(--accent);color:#fff;border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px;box-shadow:0 2px 8px rgba(13,148,136,.30)">✦ AI 助手</button>
+      <div class="brand">
+        <span class="mark" aria-hidden="true"></span>
+        <span>院方工作台<small class="brand-sub">HOSPITAL WORKBENCH</small></span>
+      </div>
       <div class="sp"></div>
       <span id="sessInfo" class="sess"></span>
-      <button id="refresh" class="btn ghost small" type="button">刷新</button>
-      <button id="logout" class="btn ghost small" type="button">退出</button>
+      <div class="top-actions">
+        <button id="caNavBtn" class="btn-ai" type="button" title="AI 助手" aria-label="AI 助手">✦ AI 助手</button>
+        <button id="refresh" class="btn ghost small" type="button">刷新</button>
+        <button id="logout" class="btn ghost small" type="button">退出</button>
+      </div>
     </div>
   </header>
 
-  <section class="card">
-    <h2>岗位助手</h2>
-    <p class="sub" id="hospLine">正在读取医院与权限…</p>
-    <div id="roles"></div>
-  </section>
-
-  <section class="card">
-    <h2 id="chatTitle">选择岗位后开始</h2>
-    <p class="sub" id="chatSub">只用管理员分配给您的岗位。没有权限的岗位会显示为不可用。</p>
-    <div class="chat" id="chat"></div>
-    <textarea id="text" rows="3" placeholder="输入要处理的内容"></textarea>
-    <div class="bar">
-      <button id="send" class="btn" type="button">发送</button>
-      <button id="clear" class="btn ghost small" type="button">清空对话</button>
+  <nav class="wb-topnav" id="wbTopNav" aria-label="工作台分区">
+    <div class="wb-topnav-in">
+      <button class="wb-tab" type="button" data-wb-nav="assistant" aria-selected="true">岗位助手</button>
+      <button class="wb-tab" type="button" data-wb-nav="config" aria-selected="false">医院配置</button>
+      <button class="wb-tab" type="button" data-wb-nav="events" aria-selected="false">打卡与事件</button>
+      <button class="wb-tab" type="button" data-wb-nav="members" aria-selected="false" hidden>本院人员</button>
+      <button class="wb-tab" type="button" data-wb-nav="billing" aria-selected="false">订阅与续费</button>
     </div>
-  </section>
+  </nav>
 
-  <section class="card" id="configCard">
-    <h2>医院配置</h2>
-    <p class="sub" id="cfgSub">只读查看本院服务目录。需要修改请联系管理员。</p>
-    <div id="cfgMeta" class="sub"></div>
-    <div class="bar" id="tenantBar" hidden></div>
-    <pre id="cfgJson" class="json" hidden></pre>
-    <div id="cfgEdit" hidden>
-      <div id="cfgForm"></div>
-      <div class="bar"><button id="cfgSave" class="btn" type="button" disabled>保存并发布</button></div>
-      <p id="cfgMsg" class="msg" role="status"></p>
-      <p class="hint">只发布医院公开资料。订阅、合同档位、患者上传设置和系统字段由开发者控制台独占管理；这里不能修改价格套餐、到期日或确认续费。</p>
-    </div>
-  </section>
+  <div class="wb-layout">
+    <aside class="wb-side" aria-label="工作台侧边导航">
+      <div class="side-meta">
+        <div class="side-meta-label">当前医院</div>
+        <div class="side-meta-val" id="sideTenant">—</div>
+        <div class="side-meta-sub" id="sideUser">未登录</div>
+      </div>
+      <nav class="side-nav" id="wbSideNav">
+        <button class="side-btn" type="button" data-wb-nav="assistant" aria-selected="true"><span>岗位助手</span><small>R1–R6</small></button>
+        <button class="side-btn" type="button" data-wb-nav="config" aria-selected="false"><span>医院配置</span><small>目录发布</small></button>
+        <button class="side-btn" type="button" data-wb-nav="events" aria-selected="false"><span>打卡与事件</span><small>300 条 / 月报</small></button>
+        <button class="side-btn" type="button" data-wb-nav="members" aria-selected="false" hidden><span>本院人员</span><small>R3 权限</small></button>
+        <button class="side-btn" type="button" data-wb-nav="billing" aria-selected="false"><span>订阅与续费</span><small>二维码台账</small></button>
+      </nav>
+    </aside>
 
-  <section class="card" id="eventsCard" hidden>
-    <h2>复诊打卡与整理事件</h2>
-    <p class="sub">只显示本院最近 300 条匿名 / 实名打卡与流程事件，不含病历、报告、图片、用药或摘要。纸质登记仍是医院核销的正式依据，本页不代替纸登记。</p>
-    <div class="bar">
-      <input id="evMonth" type="month" style="max-width:180px" aria-label="选择月份">
-      <button id="evLoad" class="btn small" type="button">查看月报</button>
-      <button id="evRecent" class="btn ghost small" type="button">最近 300 条</button>
-    </div>
-    <p id="evMsg" class="msg" role="status"></p>
-    <p id="evSummary" class="sub"></p>
-    <div class="tw"><table><thead><tr><th>时间</th><th>类型</th><th>活动</th><th>奖项</th><th>实名</th></tr></thead><tbody id="evRows"></tbody></table></div>
-  </section>
+    <main class="wb-main">
+      <div class="wb-sec is-active" id="sec-assistant" data-wb-sec="assistant">
+        <div class="wb-assist-grid">
+          <section class="card">
+            <div class="card-hd">
+              <div>
+                <h2>岗位助手</h2>
+                <p class="sub" id="hospLine">正在读取医院与权限…</p>
+              </div>
+            </div>
+            <div id="roles"></div>
+          </section>
 
-  <section class="card" id="membersCard" hidden>
-    <h2>本院人员</h2>
-    <p class="sub">R3 可查看、分配和停用本院人员；只能分配已在患者页注册的账号，不能接管其他医院账号。</p>
-    <div class="tw"><table><thead><tr><th>账号</th><th>岗位</th><th>开通时间</th><th>操作</th></tr></thead><tbody id="memberRows"></tbody></table></div>
-    <div id="memberEmpty" class="empty" hidden>本院还没有已开通的院方人员</div>
-    <form id="memberForm" class="member-form" autocomplete="off">
-      <label for="memberUser">已注册账号</label>
-      <input id="memberUser" type="text" placeholder="输入对方已注册的用户名" required>
-      <label>分配岗位（至少一个）</label>
-      <div id="memberRoles" class="role-options"></div>
-      <div class="bar"><button id="memberSave" class="btn" type="submit">分配 / 保存岗位</button></div>
-      <p id="memberMsg" class="msg" role="status"></p>
-    </form>
-  </section>
+          <section class="card">
+            <div class="card-hd">
+              <div>
+                <h2 id="chatTitle">选择岗位后开始</h2>
+                <p class="sub" id="chatSub">只用管理员分配给您的岗位。没有权限的岗位会显示为不可用。</p>
+              </div>
+              <button id="clear" class="btn ghost small" type="button">清空对话</button>
+            </div>
+            <div class="chat" id="chat"></div>
+            <textarea id="text" rows="3" placeholder="输入要处理的内容"></textarea>
+            <div class="bar">
+              <button id="send" class="btn" type="button">发送</button>
+            </div>
+          </section>
+        </div>
+      </div>
 
-  <section class="card" id="billingCard">
-    <h2>本院订阅与续费</h2>
-    <p class="sub">所有院方均可查看本院订阅和续费记录。这里只模拟扫码登记，不发生真实扣款，必须等待管理员确认后才会续期；价格口径待确认。</p>
-    <div id="subscription" class="subscription"><span>正在读取本院订阅…</span></div>
-    <p id="billingMsg" class="msg" role="status"></p>
-    <p id="renewLinkMsg" class="msg" role="status"></p>
-    <div id="renewalDetail" class="renew-detail" hidden></div>
-    <p id="renewalMsg" class="msg" role="status"></p>
-    <div class="tw"><table><thead><tr><th>续费标识</th><th>方案</th><th>创建时间</th><th>状态</th><th>扫码 / 确认时间</th><th>价格</th><th>操作</th></tr></thead><tbody id="renewalRows"></tbody></table></div>
-    <div id="renewalEmpty" class="empty" hidden>本院还没有续费记录，请联系管理员生成续费二维码</div>
-  </section>
-</main>
+      <section class="card wb-sec" id="configCard" data-wb-sec="config">
+        <div class="card-hd">
+          <div>
+            <h2>医院配置</h2>
+            <p class="sub" id="cfgSub">只读查看本院服务目录。需要修改请联系管理员。</p>
+          </div>
+        </div>
+        <div id="cfgMeta" class="cfg-meta-bar">正在读取…</div>
+        <div class="bar" id="tenantBar" hidden style="margin-bottom:12px"></div>
+        <pre id="cfgJson" class="json" hidden></pre>
+        <div id="cfgEdit" hidden>
+          <div id="cfgForm"></div>
+          <div class="cfg-save-bar">
+            <p id="cfgMsg" class="msg" role="status"></p>
+            <button id="cfgSave" class="btn" type="button" disabled>保存并发布</button>
+          </div>
+          <p class="hint">只发布医院公开资料。订阅、合同档位、患者上传设置和系统字段由开发者控制台独占管理；这里不能修改价格套餐、到期日或确认续费。</p>
+        </div>
+      </section>
+
+      <section class="card wb-sec" id="eventsCard" data-wb-sec="events" hidden>
+        <div class="card-hd">
+          <div>
+            <h2>复诊打卡与整理事件</h2>
+            <p class="sub">只显示本院最近 300 条匿名 / 实名打卡与流程事件，不含病历、报告、图片、用药或摘要。纸质登记仍是医院核销的正式依据，本页不代替纸登记。</p>
+          </div>
+        </div>
+        <div class="bar" style="margin-top:0">
+          <input id="evMonth" type="month" style="max-width:180px" aria-label="选择月份">
+          <button id="evLoad" class="btn small" type="button">查看月报</button>
+          <button id="evRecent" class="btn ghost small" type="button">最近 300 条</button>
+        </div>
+        <p id="evMsg" class="msg" role="status"></p>
+        <p id="evSummary" class="sub" style="margin-top:6px"></p>
+        <div class="tw"><table><thead><tr><th>时间</th><th>类型</th><th>活动</th><th>奖项</th><th>实名</th></tr></thead><tbody id="evRows"></tbody></table></div>
+      </section>
+
+      <section class="card wb-sec" id="membersCard" data-wb-sec="members" hidden>
+        <div class="card-hd">
+          <div>
+            <h2>本院人员</h2>
+            <p class="sub">R3 可查看、分配和停用本院人员；只能分配已在患者页注册的账号，不能接管其他医院账号。</p>
+          </div>
+        </div>
+        <div class="tw"><table><thead><tr><th>账号</th><th>岗位</th><th>开通时间</th><th>操作</th></tr></thead><tbody id="memberRows"></tbody></table></div>
+        <div id="memberEmpty" class="empty" hidden>本院还没有已开通的院方人员</div>
+        <form id="memberForm" class="member-form" autocomplete="off">
+          <label for="memberUser">已注册账号</label>
+          <input id="memberUser" type="text" placeholder="输入对方已注册的用户名" required>
+          <label>分配岗位（至少一个）</label>
+          <div id="memberRoles" class="role-options"></div>
+          <div class="bar"><button id="memberSave" class="btn" type="submit">分配 / 保存岗位</button></div>
+          <p id="memberMsg" class="msg" role="status"></p>
+        </form>
+      </section>
+
+      <section class="card wb-sec" id="billingCard" data-wb-sec="billing">
+        <div class="card-hd">
+          <div>
+            <h2>本院订阅与续费</h2>
+            <p class="sub">所有院方均可查看本院订阅和续费记录。这里只模拟扫码登记，不发生真实扣款，必须等待管理员确认后才会续期；价格口径待确认。</p>
+          </div>
+        </div>
+        <div id="subscription" class="subscription"><span>正在读取本院订阅…</span></div>
+        <p id="billingMsg" class="msg" role="status"></p>
+        <p id="renewLinkMsg" class="msg" role="status"></p>
+        <div id="renewalDetail" class="renew-detail" hidden></div>
+        <p id="renewalMsg" class="msg" role="status"></p>
+        <div class="tw"><table><thead><tr><th>续费标识</th><th>方案</th><th>创建时间</th><th>状态</th><th>扫码 / 确认时间</th><th>价格</th><th>操作</th></tr></thead><tbody id="renewalRows"></tbody></table></div>
+        <div id="renewalEmpty" class="empty" hidden>本院还没有续费记录，请联系管理员生成续费二维码</div>
+      </section>
+    </main>
+  </div>
+</div>
 
 <div id="toast" class="toast" role="status"></div>
 
@@ -213,6 +620,7 @@ tr:last-child td{border-bottom:0}
   var me = null, roleId = '', chat = {}, busy = false, tenant = '';
   var cfgDraft = null, cfgDirty = false, cfgSaving = false, cfgPreviewUrls = [];
   var renewals = [], selectedRenewal = '', renewLocated = false;
+  var activeSec = 'assistant';
   var renewToken = '';
   try { renewToken = String(new URLSearchParams(window.location.search).get('renew') || '').trim(); } catch (e) { }
 
@@ -249,6 +657,22 @@ tr:last-child td{border-bottom:0}
     var el = $('toast'); el.textContent = t; el.classList.add('on');
     clearTimeout(el._t); el._t = setTimeout(function () { el.classList.remove('on'); }, 2200);
   }
+  function switchSection(sec) {
+    if (!sec) return;
+    if (sec === 'members' && !isR3()) sec = 'assistant';
+    activeSec = sec;
+    document.querySelectorAll('[data-wb-sec]').forEach(function (el) {
+      el.classList.toggle('is-active', el.getAttribute('data-wb-sec') === sec);
+    });
+    document.querySelectorAll('[data-wb-nav]').forEach(function (btn) {
+      btn.setAttribute('aria-selected', String(btn.getAttribute('data-wb-nav') === sec));
+    });
+  }
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-wb-nav]');
+    if (!btn || btn.hidden) return;
+    switchSection(btn.getAttribute('data-wb-nav'));
+  });
   function api(path, opt) {
     opt = opt || {};
     var headers = { 'Content-Type': 'application/json' };
@@ -302,11 +726,15 @@ tr:last-child td{border-bottom:0}
     var shown = me.tenant_ids && me.tenant_ids.length ? me.tenant_ids.join('、') : '未分配医院';
     var canEdit = isR3();
     $('sessInfo').textContent = '账号 ' + me.user + '\n医院 ' + shown;
+    $('sideTenant').textContent = tenant || shown;
+    $('sideUser').textContent = '账号 ' + me.user + ' · ' + (me.roles || []).join('/');
     $('hospLine').textContent = '医院：' + shown + ' · 已开通岗位：' + (me.roles || []).join(' / ');
     $('cfgSub').textContent = canEdit ? 'R3 配置本院全部公开资料、项目/惠民服务、七步流程和互动活动；保存并发布后同步到患者端。' : '只读查看本院公开配置。需要修改请联系本院 R3；订阅和系统字段只能由开发者控制台修改。';
     $('cfgEdit').hidden = true; $('cfgJson').hidden = true; $('cfgSave').disabled = true;
     $('membersCard').hidden = !canEdit;
+    document.querySelectorAll('[data-wb-nav="members"]').forEach(function (b) { b.hidden = !canEdit; });
     $('eventsCard').hidden = false;
+    switchSection(activeSec);
     renderRoles(); renderChat();
     if (renewToken && !renewLocated) locateRenewal();
     else { loadTenantData(); loadEvents(); }
@@ -330,8 +758,9 @@ tr:last-child td{border-bottom:0}
     var ids = (me && me.tenant_ids) || [];
     $('tenantBar').hidden = ids.length < 2;
     $('tenantBar').innerHTML = ids.map(function (t) {
-      return '<button class="btn ghost small" type="button" data-tenant="' + esc(t) + '"' + (t === tenant ? ' style="border-color:var(--accent);color:var(--accent)"' : '') + '>' + esc(t) + '</button>';
+      return '<button class="btn ghost small" type="button" data-tenant="' + esc(t) + '"' + (t === tenant ? ' style="border-color:var(--accent);color:var(--accent);background:var(--accent-soft)"' : '') + '>' + esc(t) + '</button>';
     }).join('');
+    if ($('sideTenant')) $('sideTenant').textContent = tenant || (ids.length ? ids[0] : '未分配医院');
   }
 
   function loadTenantData(billingData) {
@@ -376,11 +805,10 @@ tr:last-child td{border-bottom:0}
     Object.keys(c.services).forEach(function (id) {
       var s = c.services[id], base = newService(id); Object.keys(base).forEach(function (key) { if (s[key] === undefined) s[key] = base[key]; });
       s.service_id = id;
-      // 不再静默替换成空白七步：少于七步补空位；多于七步保留原文，保存时由服务端校验拦住，避免丢数据。
       if (!Array.isArray(s.steps)) s.steps = [];
       while (s.steps.length < 7) s.steps.push({ step: s.steps.length + 1, text: '', materials: [], time: '', location: '', official_url: '' });
       s.steps.forEach(function (step, i) { step.step = i + 1; ['text', 'time', 'location', 'official_url'].forEach(function (key) { if (step[key] === undefined) step[key] = ''; }); if (step.materials === undefined) step.materials = []; });
-      if (s.steps.length !== 7) setCfgMsg('服务 ' + id + ' 有 ' + s.steps.length + ' 步，必须人工合并为 7 步后才能保存；已保留原内容，不会自动截断。', false);
+      if (s.steps.length !== 7) setMsg('cfgMsg', '服务 ' + id + ' 有 ' + s.steps.length + ' 步，必须人工合并为 7 步后才能保存；已保留原内容，不会自动截断。', false);
     });
     c.act.forEach(function (a) { if (!Array.isArray(a.items)) a.items = []; });
     return c;
@@ -475,8 +903,8 @@ tr:last-child td{border-bottom:0}
       if (r.status === 401) { showLogin('登录已失效，请重新登录'); return; }
       if (!r.ok || !r.data || !r.data.ok) { $('cfgMeta').textContent = (r.data && r.data.msg) || '读取医院配置失败'; return; }
       var d = r.data;
-      $('cfgMeta').innerHTML = '医院：<b class="mono">' + esc(d.tenant_id) + '</b> · 版本 <span class="mono">' + esc(d.catalog.catalog_version || '') + '</span> ' +
-        (d.valid ? '<span class="chip ok">配置有效</span>' : '<span class="chip bad">请补全后发布</span>') + (d.problem ? '<br><span class="mono">' + esc(d.problem) + '</span>' : '');
+      $('cfgMeta').innerHTML = '<span>医院：<b class="mono">' + esc(d.tenant_id) + '</b></span><span>版本 <span class="mono">' + esc(d.catalog.catalog_version || '') + '</span></span>' +
+        (d.valid ? '<span class="chip ok">配置有效</span>' : '<span class="chip bad">请补全后发布</span>') + (d.problem ? '<span class="mono" style="flex-basis:100%;color:var(--danger)">' + esc(d.problem) + '</span>' : '');
       if (isR3()) {
         cfgDraft = clientCatalog(d.catalog); cfgDirty = false; cfgSaving = false; $('cfgEdit').hidden = false; renderConfig();
       } else { $('cfgJson').textContent = JSON.stringify(d.catalog, null, 2); $('cfgJson').hidden = false; }
@@ -492,12 +920,12 @@ tr:last-child td{border-bottom:0}
       if (r.status === 401) { showLogin('登录已失效，请重新登录'); return; }
       if (!r.ok || !r.data || !r.data.ok) { setMsg('cfgMsg', (r.data && r.data.msg) || '保存发布失败；草稿已保留，请修正后重试。', false); return; }
       cfgDraft.catalog_version = r.data.catalog_version; cfgDirty = false; $('cfgSave').disabled = true;
-      $('cfgMeta').innerHTML = '医院：<b class="mono">' + esc(selected) + '</b> · 版本 <span class="mono">' + esc(r.data.catalog_version) + '</span> <span class="chip ok">已发布</span>';
+      $('cfgMeta').innerHTML = '<span>医院：<b class="mono">' + esc(selected) + '</b></span><span>版本 <span class="mono">' + esc(r.data.catalog_version) + '</span></span><span class="chip ok">已发布</span>';
       setMsg('cfgMsg', '已保存并发布，患者端通常在一分钟内更新。', true); toast('医院公开配置已发布');
     }).catch(function () { if (selected === tenant && draft === cfgDraft) { cfgSaving = false; $('cfgSave').disabled = false; setMsg('cfgMsg', '网络异常，发布失败；草稿已保留。', false); } });
   }
   function cfgSection(title, body, open) {
-    return '<details class="cfg-section"' + (open ? ' open' : '') + '><summary>' + esc(title) + '</summary>' + body + '</details>';
+    return '<details class="cfg-section"' + (open ? ' open' : '') + '><summary>' + esc(title) + '</summary><div class="cfg-section-body">' + body + '</div></details>';
   }
   function publicItemList(key, title, withDate) {
     var rows = (cfgDraft[key] || []).map(function (_, i) {
@@ -563,7 +991,7 @@ tr:last-child td{border-bottom:0}
     var services = serviceIds.map(function (id, i) { return serviceEditor(id, cfgDraft.services[id], i); }).join('');
     var activities = cfgDraft.act.map(function (activity, i) { return activityEditor(activity, i, benefits); }).join('');
     $('cfgForm').innerHTML = cfgSection('基本资料与联系预约', basic, true) + publicItemList('vip', 'VIP 权益', false) + publicItemList('ann', '通知与科普', true) + publicItemList('pre', '检查前准备', false) +
-      cfgSection('院区与排班', campuses + '<button class="btn ghost small" type="button" data-add-public="campus">添加院区</button><div class="cfg-section"></div>' + schedules + '<button class="btn ghost small" type="button" data-add-public="sched">添加排班</button>') +
+      cfgSection('院区与排班', campuses + '<button class="btn ghost small" type="button" data-add-public="campus">添加院区</button><div style="border-top:1px solid var(--line-soft);margin:14px 0"></div>' + schedules + '<button class="btn ghost small" type="button" data-add-public="sched">添加排班</button>') +
       cfgSection('病种与参考范围', listField('dis', '病种档案开放范围，每行一个') + '<div class="cfg-grid">' + field('showRef', '向患者显示参考范围', 'checkbox', true) + field('hideRef', '隐藏超出参考范围的解释', 'checkbox', true) + '</div>' + ranges + '<button class="btn ghost small" type="button" data-add-range="1">添加参考范围</button>') +
       cfgSection('医院项目与惠民服务（八项字段 + 七步）', '<p class="cfg-note">项目和惠民共用本表单；每项必须有完整八项字段、示例图片和七步，缺项不能发布。最多 100 项。</p>' + services + (serviceIds.length < 100 ? '<button class="btn ghost small" type="button" data-add-service="1">添加服务</button>' : ''), serviceIds.length > 0) +
       cfgSection('惠民互动活动', '<p class="cfg-note">活动必须关联惠民服务。最多 20 个活动，每个活动 2–12 个奖项。</p>' + (benefits.length ? activities + (cfgDraft.act.length < 20 ? '<button class="btn ghost small" type="button" data-add-activity="1">添加惠民活动</button>' : '') : '<p class="cfg-note">请先将至少一个服务设为“惠民服务”，再添加活动。</p>'));
@@ -670,9 +1098,9 @@ tr:last-child td{border-bottom:0}
       var rows = Array.isArray(r.data.staff) ? r.data.staff : [];
       $('memberRows').innerHTML = rows.map(function (s) {
         var username = String(s.username || ''), roles = Array.isArray(s.roles) ? s.roles : [];
-        return '<tr><td class="mono">' + esc(username) + '</td><td class="mono">' + esc(roles.join(' / ') || '—') + '</td><td>' + fmt(s.created) + '</td><td>' +
+        return '<tr><td data-label="账号" class="mono">' + esc(username) + '</td><td data-label="岗位" class="mono">' + esc(roles.join(' / ') || '—') + '</td><td data-label="开通时间">' + fmt(s.created) + '</td><td data-label="操作">' +
           '<button class="btn ghost small" type="button" data-member-edit="' + esc(username) + '" data-roles="' + esc(roles.join(',')) + '">编辑岗位</button> ' +
-          '<button class="btn ghost small" type="button" data-member-disable="' + esc(username) + '">停用</button></td></tr>';
+          '<button class="btn danger-ghost small" type="button" data-member-disable="' + esc(username) + '">停用</button></td></tr>';
       }).join('');
       $('memberEmpty').hidden = rows.length > 0;
     }).catch(function () { if (selected === tenant) setMsg('memberMsg', '网络异常，读取本院人员失败', false); });
@@ -759,8 +1187,8 @@ tr:last-child td{border-bottom:0}
     $('renewalRows').innerHTML = renewals.map(function (r) {
       var scanned = r.scanned_at ? '扫码：' + fmt(r.scanned_at) + (r.scanned_by ? '（' + esc(r.scanned_by) + '）' : '') : '扫码：—';
       var confirmed = r.confirmed_at ? '<br>确认：' + fmt(r.confirmed_at) : '';
-      return '<tr><td class="mono">' + esc(r.id) + '</td><td>' + esc(r.plan_label || r.plan || '—') + '</td><td>' + fmt(r.created_at) + '</td><td>' + renewalChip(r.status) + '</td>' +
-        '<td>' + scanned + confirmed + '</td><td>价格口径待确认</td><td><button class="btn ghost small" type="button" data-show-renewal="' + esc(r.id) + '" aria-pressed="' + (String(r.id) === selectedRenewal) + '">显示二维码</button></td></tr>';
+      return '<tr><td data-label="续费标识" class="mono">' + esc(r.id) + '</td><td data-label="方案">' + esc(r.plan_label || r.plan || '—') + '</td><td data-label="创建时间">' + fmt(r.created_at) + '</td><td data-label="状态">' + renewalChip(r.status) + '</td>' +
+        '<td data-label="扫码 / 确认">' + scanned + confirmed + '</td><td data-label="价格">价格口径待确认</td><td data-label="操作"><button class="btn ghost small" type="button" data-show-renewal="' + esc(r.id) + '" aria-pressed="' + (String(r.id) === selectedRenewal) + '">显示二维码</button></td></tr>';
     }).join('');
     $('renewalEmpty').hidden = renewals.length > 0;
     renderRenewalDetail();
@@ -809,6 +1237,7 @@ tr:last-child td{border-bottom:0}
 
   function locateRenewal() {
     renewLocated = true;
+    switchSection('billing');
     var wanted = renewToken, username = me.user;
     var ids = Array.isArray(me.tenant_ids) ? me.tenant_ids.slice() : [];
     if (!ids.length) {
@@ -905,7 +1334,7 @@ tr:last-child td{border-bottom:0}
   function evRow(r) {
     var when = r.occurred_at ? new Date(r.occurred_at).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '';
     var kindMap = { followup: '复诊打卡', journey: '流程完成', redeem: '活动核销' };
-    return '<tr><td>' + esc(when) + '</td><td>' + esc(kindMap[r.kind] || r.kind || '') + '</td><td>' + esc(r.activity || '') + '</td><td>' + esc(r.prize || '') + '</td><td>' + (r.patient_name ? '实名' : '匿名') + '</td></tr>';
+    return '<tr><td data-label="时间">' + esc(when) + '</td><td data-label="类型">' + esc(kindMap[r.kind] || r.kind || '') + '</td><td data-label="活动">' + esc(r.activity || '—') + '</td><td data-label="奖项">' + esc(r.prize || '—') + '</td><td data-label="实名">' + (r.patient_name ? '实名' : '匿名') + '</td></tr>';
   }
   function loadEvents(month) {
     if (!tenant) { setMsg('evMsg', '当前账号还没有所属医院', false); return; }
@@ -1005,26 +1434,27 @@ tr:last-child td{border-bottom:0}
 })();
 </script>
 <style id="ca-assistant-style">
-.ca-panel{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 16px);width:420px;max-width:calc(100vw - 24px);max-height:80vh;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 20px 50px rgba(15,23,42,.18);z-index:5999;display:none;flex-direction:column;overflow:hidden;color:var(--ink)}
+.ca-panel{position:fixed;right:20px;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);width:420px;max-width:calc(100vw - 24px);max-height:78vh;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 20px 50px rgba(15,23,42,.18);z-index:5999;display:none;flex-direction:column;overflow:hidden;color:var(--ink)}
 .ca-panel.open{display:flex}
 .ca-hd{padding:12px 16px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;background:var(--accent-soft)}
-.ca-hd b{font-size:14px;color:#0f5f59}.ca-hd small{color:var(--muted);font-size:12px;flex:1}
-.ca-x{margin-left:auto;border:0;background:transparent;color:var(--muted);font-size:18px;cursor:pointer;line-height:1}
-.ca-log{flex:1;overflow-y:auto;padding:12px 14px;font-size:14px;line-height:1.6}
-.ca-log .ca-b{margin:8px 0;padding:8px 12px;border-radius:12px;max-width:88%}
+.ca-hd b{font-size:14px;color:var(--accent)}.ca-hd small{color:var(--muted);font-size:12px;flex:1}
+.ca-x{margin-left:auto;border:0;background:transparent;color:var(--muted);font-size:20px;width:32px;height:32px;border-radius:8px;cursor:pointer;line-height:1}
+.ca-log{flex:1;overflow-y:auto;padding:12px 14px;font-size:13.5px;line-height:1.6}
+.ca-log .ca-b{margin:8px 0;padding:9px 12px;border-radius:10px;max-width:88%}
 .ca-log .ca-b.u{background:var(--accent);color:#fff;margin-left:auto}
-.ca-log .ca-b.a{background:#f1f5f5;color:var(--ink)}
-.ca-log .ca-b.a[data-err]{background:#fef2f2;color:#b91c1c}
+.ca-log .ca-b.a{background:var(--surface-sub);border:1px solid var(--line-soft);color:var(--ink)}
+.ca-log .ca-b.a[data-err]{background:var(--danger-bg);color:var(--danger);border-color:var(--danger-line)}
 .ca-sug{display:flex;gap:6px 8px;flex-wrap:wrap;padding:0 12px 8px}
-.ca-sug button{background:#f1f5f5;border:1px solid var(--line);border-radius:999px;color:var(--ink);padding:5px 10px;font-size:12px;cursor:pointer}
-.ca-sug button:hover{background:var(--accent-soft)}
-.ca-ft{border-top:1px solid var(--line);padding:10px;display:flex;gap:8px;align-items:flex-end}
-.ca-ft textarea{min-height:44px;flex:1;resize:none;background:#fbfcfe;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit}
-.ca-ft textarea:focus{outline:none;border-color:var(--accent)}
-.ca-ft button{border:0;background:var(--accent);color:#fff;border-radius:10px;padding:0 16px;height:44px;font:inherit;font-weight:600}
-.ca-ft button:disabled{opacity:.5;cursor:default}
+.ca-sug button{background:var(--surface-sub);border:1px solid var(--line);border-radius:8px;color:var(--ink-2);padding:6px 10px;font-size:12px;cursor:pointer}
+.ca-sug button:hover{background:var(--accent-soft);color:var(--accent);border-color:var(--accent-border)}
+.ca-ft{border-top:1px solid var(--line);padding:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
+.ca-ft .ca-voicerow{flex-basis:100%}
+.ca-ft textarea{min-height:44px;flex:1;resize:none;background:var(--surface-sub);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit}
+.ca-ft textarea:focus{outline:none;border-color:var(--accent);background:var(--surface)}
+.ca-ft > button{border:0;background:var(--accent);color:#fff;border-radius:8px;padding:0 16px;height:44px;font:inherit;font-weight:600}
+.ca-ft > button:disabled{opacity:.5;cursor:default}
+@media(max-width:640px){.ca-panel{right:12px;left:12px;width:auto;max-width:none}}
 </style>
-
 
 <div class="ca-panel" id="caPanel">
   <div class="ca-hd"><b>智能助手</b><small>不懂就问，不替你审批或发布</small><button class="ca-x" id="caClose" aria-label="关闭">×</button></div>
@@ -1040,9 +1470,9 @@ tr:last-child td{border-bottom:0}
 "· 按钮：登录",
 "· 补充配置（折叠）：已注册账号（placeholder=输入对方已注册的用户名）——用于给本院工作人员开通独立账号",
 "",
-"=== 登录后主工作区（横向滚动 + 左侧导航 + 右侧卡片） ===",
+"=== 登录后主工作区（电脑端左侧导航 / 平板与手机端顶部导航条） ===",
 "【卡片 1：岗位助手 + 选择岗位后开始】",
-"   · 岗位下拉（动态生成 R1-R6）",
+"   · 岗位选择（动态生成 R1-R6）",
 "   · 按钮：发送、清空对话",
 "   · 作用：选 R2 演示 / R3 配置 后，助手在右侧帮你操作目录",
 "",

@@ -3,87 +3,350 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>就医伴侣 · 开发者控制台</title>
 <meta name="robots" content="noindex,nofollow">
-<meta name="theme-color" content="#f6f8fb">
+<meta name="theme-color" content="#f4f6f9">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; img-src data:; base-uri 'none'; form-action 'none'">
 <script src="deploy-config.js"></script>
 <script src="ca-extras.js"></script>
 <style>
-:root{--bg:#f6f8fb;--card:#fff;--ink:#0f172a;--muted:#64748b;--line:#e5eaf2;--accent:#2563eb;--accent-soft:#eef4ff;--ok:#16a34a;--warn:#d97706;--danger:#dc2626;--r:14px}
+:root{
+  --bg:#f4f6f9;
+  --surface:#ffffff;
+  --surface-sub:#f8fafc;
+  --ink:#0f172a;
+  --ink-2:#334155;
+  --muted:#64748b;
+  --line:#e2e8f0;
+  --line-soft:#edf2f7;
+  --accent:#2563eb;
+  --accent-hover:#1d4ed8;
+  --accent-soft:#eff6ff;
+  --accent-border:#bfdbfe;
+  --ok:#15803d;
+  --ok-bg:#f0fdf4;
+  --ok-line:#bbf7d0;
+  --warn:#b45309;
+  --warn-bg:#fffbeb;
+  --warn-line:#fde68a;
+  --danger:#b91c1c;
+  --danger-bg:#fef2f2;
+  --danger-line:#fecaca;
+  --r:12px;
+  --r-sm:8px;
+  --shadow:0 1px 2px rgba(15,23,42,.04),0 6px 20px rgba(15,23,42,.04);
+  --mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;
+}
 *{box-sizing:border-box}
 html,body{margin:0;min-height:100%}
-body{background:radial-gradient(1000px 520px at 18% -12%,#e8f1ff 0,transparent 60%),var(--bg);color:var(--ink);font:15px/1.6 "PingFang SC","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
-button,input{font:inherit}
+body{
+  background:var(--bg);
+  color:var(--ink);
+  font:14px/1.6 "PingFang SC","Noto Sans SC","Microsoft YaHei",-apple-system,BlinkMacSystemFont,sans-serif;
+  -webkit-font-smoothing:antialiased;
+  font-variant-numeric:tabular-nums;
+}
+button,input,textarea,select{font:inherit}
 button{cursor:pointer}
 [hidden]{display:none!important}
-.wrap{max-width:1080px;margin:0 auto;padding:24px 18px 80px}
-/* 登录 */
-.login{min-height:100svh;display:grid;place-items:center;padding:24px}
-.login-card{width:100%;max-width:400px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:30px 26px;box-shadow:0 24px 60px rgba(15,23,42,.08)}
-.mark{width:58px;height:58px;border-radius:16px;background:linear-gradient(140deg,#2563eb,#38bdf8);display:grid;place-items:center;position:relative;box-shadow:0 10px 24px rgba(37,99,235,.28)}
+
+/* 登录页 */
+.login{
+  min-height:100svh;
+  display:grid;
+  place-items:center;
+  padding:24px 16px;
+  background:radial-gradient(900px 460px at 15% -10%,rgba(37,99,235,.08) 0,transparent 65%),var(--bg);
+}
+.login-card{
+  width:100%;max-width:408px;
+  background:var(--surface);border:1px solid var(--line);border-radius:16px;
+  padding:32px 28px;box-shadow:0 20px 50px rgba(15,23,42,.07);
+}
+.mark{
+  width:48px;height:48px;border-radius:12px;
+  background:linear-gradient(145deg,#2563eb,#38bdf8);
+  display:grid;place-items:center;position:relative;
+  box-shadow:0 8px 20px rgba(37,99,235,.22);
+}
 .mark:before,.mark:after{content:"";position:absolute;background:#fff;border-radius:2px}
-.mark:before{width:26px;height:6px}.mark:after{width:6px;height:26px}
-.login-card h1{font-size:22px;margin:18px 0 4px;letter-spacing:-.3px}
+.mark:before{width:22px;height:5px}.mark:after{width:5px;height:22px}
+.login-card h1{font-size:21px;font-weight:700;margin:18px 0 4px;letter-spacing:-.02em}
 .login-card .sub{color:var(--muted);font-size:13px;margin:0 0 22px}
-label{display:block;font-size:12px;color:var(--muted);margin:0 0 6px}
-input{width:100%;border:1px solid var(--line);background:#fbfcfe;color:var(--ink);border-radius:10px;padding:11px 12px;outline:none}
-input:focus{border-color:#9dbcf7;box-shadow:0 0 0 3px rgba(37,99,235,.12)}
-.btn{border:0;border-radius:10px;background:var(--accent);color:#fff;padding:11px 16px;font-weight:600}
-.btn:disabled{opacity:.55;cursor:not-allowed}
-.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
-.btn.small{padding:6px 10px;font-size:12px;border-radius:8px}
-.msg{font-size:13px;margin:12px 0 0;min-height:20px}
+
+/* 表单与按钮 */
+label{display:block;font-size:12px;font-weight:600;color:var(--ink-2);margin:0 0 6px}
+input,select,textarea{
+  width:100%;min-height:40px;
+  border:1px solid var(--line);background:var(--surface-sub);color:var(--ink);
+  border-radius:var(--r-sm);padding:9px 12px;outline:none;
+  transition:border-color .15s,box-shadow .15s,background .15s;
+}
+input:focus,select:focus,textarea:focus{
+  background:var(--surface);border-color:var(--accent);
+  box-shadow:0 0 0 3px rgba(37,99,235,.12);
+}
+input[type="checkbox"]{width:16px;height:16px;min-height:0;margin:0;padding:0;accent-color:var(--accent);flex:0 0 auto}
+
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  border:1px solid transparent;border-radius:var(--r-sm);
+  background:var(--accent);color:#fff;
+  padding:9px 16px;min-height:40px;font-size:13px;font-weight:600;
+  white-space:nowrap;transition:background .15s,border-color .15s,opacity .15s;
+}
+.btn:hover:not(:disabled){background:var(--accent-hover)}
+.btn:disabled{opacity:.52;cursor:not-allowed}
+.btn.ghost{background:var(--surface);color:var(--ink-2);border-color:var(--line)}
+.btn.ghost:hover:not(:disabled){background:var(--surface-sub);border-color:#cbd5e1;color:var(--ink)}
+.btn.small{padding:6px 11px;min-height:34px;font-size:12px;border-radius:7px}
+.btn.danger-ghost{background:var(--surface);color:var(--danger);border-color:var(--danger-line)}
+.btn.danger-ghost:hover:not(:disabled){background:var(--danger-bg)}
+
+.msg{font-size:13px;margin:10px 0 0;min-height:18px;line-height:1.5}
 .msg.err{color:var(--danger)}.msg.ok{color:var(--ok)}
-.hint{font-size:12px;color:var(--muted);margin:16px 0 0;line-height:1.6}
-/* 控制台 */
-.top{position:sticky;top:0;z-index:5;background:rgba(246,248,251,.86);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
-.top-in{max-width:1080px;margin:0 auto;padding:12px 18px;display:flex;align-items:center;gap:12px}
-.brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:-.2px}
-.brand .mark{width:32px;height:32px;border-radius:9px;box-shadow:none}
-.brand .mark:before{width:15px;height:3.5px}.brand .mark:after{width:3.5px;height:15px}
-.brand small{display:block;font-size:11px;color:var(--muted);font-weight:500}
+.hint{font-size:12px;color:var(--muted);margin:12px 0 0;line-height:1.6}
+.mono{font-family:var(--mono);font-size:12px}
 .sp{flex:1}
-.sess{font-size:12px;color:var(--muted)}
-.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:20px 0}
-.stat{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px}
-.stat b{display:block;font-size:26px;letter-spacing:-.6px}
-.stat span{font-size:12px;color:var(--muted)}
-.tabs{display:flex;gap:6px;overflow-x:auto;padding:2px 0 12px}
-.tab{border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:999px;padding:8px 15px;font-size:13px;white-space:nowrap}
-.tab[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
-.panel{background:var(--card);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
-.panel h2{font-size:15px;margin:0;padding:16px 18px;border-bottom:1px solid var(--line)}
+
+/* 微状态标签（零胶囊堆砌） */
+.chip{
+  display:inline-flex;align-items:center;gap:4px;
+  border-radius:6px;padding:2px 8px;font-size:11px;font-weight:600;
+  background:var(--surface-sub);color:var(--ink-2);border:1px solid var(--line);
+  white-space:nowrap;
+}
+.chip.ok{background:var(--ok-bg);color:var(--ok);border-color:var(--ok-line)}
+.chip.warn{background:var(--warn-bg);color:var(--warn);border-color:var(--warn-line)}
+.chip.bad{background:var(--danger-bg);color:var(--danger);border-color:var(--danger-line)}
+
+/* 控制台 App Shell */
+.app-shell{min-height:100svh;display:flex;flex-direction:column}
+.top{
+  position:sticky;top:0;z-index:20;
+  background:rgba(255,255,255,.94);
+  backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--line);
+}
+.top-in{
+  max-width:1420px;margin:0 auto;
+  padding:8px 20px;min-height:54px;
+  display:flex;align-items:center;gap:10px;
+}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:15px;letter-spacing:-.01em;white-space:nowrap}
+.brand .mark{width:30px;height:30px;border-radius:8px;box-shadow:none}
+.brand .mark:before{width:14px;height:3px}.brand .mark:after{width:3px;height:14px}
+.brand-sub{display:block;font-size:10px;color:var(--muted);font-weight:600;letter-spacing:.06em;line-height:1.2}
+.sess{font-size:12px;color:var(--muted);padding-right:4px;white-space:nowrap}
+.top-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.btn-ai{
+  background:var(--accent-soft);color:var(--accent);border:1px solid var(--accent-border);
+  padding:6px 12px;min-height:34px;border-radius:var(--r-sm);font-size:12px;font-weight:600;
+  display:inline-flex;align-items:center;gap:5px;white-space:nowrap;
+}
+.btn-ai:hover{background:#dbeafe}
+
+/* 平板与手机端横向导航条 */
+.tabs-bar{
+  display:none;
+  background:var(--surface);border-bottom:1px solid var(--line);
+  position:sticky;top:54px;z-index:18;
+}
+.tabs{
+  display:flex;gap:4px;overflow-x:auto;padding:0 12px;
+  scrollbar-width:none;-webkit-overflow-scrolling:touch;
+}
+.tabs::-webkit-scrollbar{display:none}
+.tab{
+  border:0;background:transparent;color:var(--muted);
+  padding:11px 12px;min-height:44px;font-size:13px;font-weight:600;
+  white-space:nowrap;flex-shrink:0;border-bottom:2px solid transparent;
+  transition:color .15s,border-color .15s;
+}
+.tab:hover{color:var(--ink)}
+.tab[aria-selected="true"]{color:var(--accent);border-bottom-color:var(--accent)}
+
+/* 主布局（电脑端双栏侧边导航，平板/手机单栏） */
+.console-layout{
+  max-width:1420px;width:100%;margin:0 auto;
+  padding:18px 20px 72px;
+  display:grid;
+  grid-template-columns:228px minmax(0,1fr);
+  gap:20px;
+  align-items:start;
+}
+.console-side{
+  position:sticky;top:72px;
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--r);
+  padding:12px 10px;box-shadow:var(--shadow);
+}
+.side-title{font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.05em;padding:4px 10px 10px;border-bottom:1px solid var(--line-soft);margin-bottom:8px}
+.side-nav{display:flex;flex-direction:column;gap:3px}
+.side-btn{
+  width:100%;text-align:left;border:0;background:transparent;
+  color:var(--ink-2);border-radius:var(--r-sm);
+  padding:10px 12px;min-height:40px;font-size:13px;font-weight:600;
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  white-space:nowrap;transition:background .15s,color .15s;
+}
+.side-btn:hover{background:var(--surface-sub);color:var(--ink)}
+.side-btn[aria-selected="true"]{background:var(--accent-soft);color:var(--accent)}
+
+.console-main{min-width:0;display:flex;flex-direction:column;gap:16px}
+
+/* 指标概览条：紧凑分格，不压垮首屏 */
+.stats-wrap{
+  background:var(--surface);border:1px solid var(--line);border-radius:var(--r);
+  box-shadow:var(--shadow);overflow:hidden;
+}
+.stats-head{
+  display:none;align-items:center;justify-content:space-between;
+  padding:10px 14px;border-bottom:1px solid var(--line-soft);
+  font-size:12px;font-weight:700;color:var(--ink-2);
+}
+.stats{
+  display:grid;
+  grid-template-columns:repeat(6,minmax(0,1fr));
+  gap:1px;background:var(--line-soft);
+}
+.stat{background:var(--surface);padding:12px 14px}
+.stat b{display:block;font-size:21px;font-weight:700;letter-spacing:-.02em;line-height:1.25;color:var(--ink)}
+.stat span{display:block;font-size:11px;color:var(--muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* 内容面板 */
+.panel{
+  background:var(--surface);border:1px solid var(--line);
+  border-radius:var(--r);overflow:hidden;box-shadow:var(--shadow);
+}
+.panel-hd{
+  padding:15px 18px;border-bottom:1px solid var(--line-soft);
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+}
+.panel h2{font-size:15px;font-weight:700;margin:0;letter-spacing:-.01em}
+.panel-body{padding:16px 18px}
+.ledger{padding:16px 18px;border-bottom:1px solid var(--line-soft);background:var(--surface-sub)}
+.ledger .hint{margin:0 0 12px}
+
+.ledger-form{
+  display:grid;
+  grid-template-columns:minmax(200px,2fr) minmax(150px,1fr) auto;
+  gap:12px;align-items:end;
+}
+.backup-form{
+  display:grid;
+  grid-template-columns:minmax(220px,1.8fr) auto auto auto;
+  gap:10px;align-items:end;
+}
+.search-row{display:flex;gap:8px;margin-bottom:14px;align-items:center}
+.search-row input{flex:1;min-width:0}
+.form-grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.action-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.role-checks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:6px}
+.role-check{
+  display:flex;align-items:center;gap:8px;margin:0;padding:9px 10px;
+  border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface-sub);
+  font-size:13px;font-weight:500;color:var(--ink);cursor:pointer;min-height:42px;
+}
+
+.cfg-editor{
+  width:100%;margin-top:10px;min-height:360px;resize:vertical;
+  font-family:var(--mono);font-size:12px;line-height:1.55;
+  border:1px solid var(--line);border-radius:var(--r-sm);
+  padding:12px;background:#0f172a;color:#e2e8f0;display:none;
+}
+
+.qr-result{
+  display:flex;gap:18px;align-items:center;margin-top:16px;padding:16px;
+  background:var(--surface);border:1px solid var(--line);border-radius:10px;
+}
+.qr-code{flex:0 0 auto;line-height:0;background:#fff;padding:8px;border:1px solid var(--line);border-radius:8px}
+.qr-link{flex:1;min-width:0}
+.qr-link input{margin:8px 0;font-family:var(--mono);font-size:12px}
+
+/* 表格 */
 .tw{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-size:13px}
-th,td{text-align:left;padding:11px 14px;border-bottom:1px solid #eef2f7;white-space:nowrap}
-th{font-size:11px;letter-spacing:.04em;color:var(--muted);font-weight:600;background:#fafcff}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line-soft);white-space:nowrap;vertical-align:middle}
+th{font-size:11px;letter-spacing:.04em;color:var(--muted);font-weight:600;background:var(--surface-sub)}
+tbody tr:hover{background:#fafcfd}
 tr:last-child td{border-bottom:0}
-.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
-.chip{display:inline-block;border-radius:999px;padding:2px 8px;font-size:11px;background:#f1f5f9;color:#475569}
-.chip.ok{background:#e9f9ef;color:#15803d}.chip.warn{background:#fff6e6;color:#b45309}.chip.bad{background:#fdecec;color:#b91c1c}
-.empty{padding:44px 18px;text-align:center;color:var(--muted);font-size:13px}
-.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(8px);background:#0f172a;color:#fff;border-radius:10px;padding:9px 16px;font-size:13px;opacity:0;pointer-events:none;transition:.2s;z-index:30}
+.empty{padding:40px 18px;text-align:center;color:var(--muted);font-size:13px}
+
+/* 弹层与 Toast */
+.toast{
+  position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(8px);
+  background:#0f172a;color:#fff;border-radius:8px;padding:9px 16px;
+  font-size:13px;font-weight:500;opacity:0;pointer-events:none;transition:.2s;z-index:40;
+  box-shadow:0 10px 30px rgba(15,23,42,.22);
+}
 .toast.on{opacity:1;transform:translateX(-50%)}
-/* 弹层 */
-.mask{position:fixed;inset:0;background:rgba(15,23,42,.42);display:grid;place-items:center;padding:20px;z-index:20}
-.dlg{width:100%;max-width:420px;background:#fff;border-radius:16px;padding:22px;box-shadow:0 30px 80px rgba(15,23,42,.25)}
+.mask{position:fixed;inset:0;background:rgba(15,23,42,.48);display:grid;place-items:center;padding:20px;z-index:35}
+.dlg{width:100%;max-width:420px;background:#fff;border-radius:14px;padding:22px;box-shadow:0 30px 80px rgba(15,23,42,.25)}
 .dlg h3{margin:0 0 6px;font-size:17px}
 .dlg p{margin:0 0 16px;font-size:13px;color:var(--muted)}
 .dlg .row{display:flex;gap:8px;margin-top:16px}
 .dlg .row .btn{flex:1}
-.secret{margin-top:14px;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:10px;padding:12px;word-break:break-all}
+.secret{margin-top:14px;background:var(--surface-sub);border:1px dashed #cbd5e1;border-radius:var(--r-sm);padding:12px;word-break:break-all}
 .secret b{display:block;font-size:11px;color:var(--muted);margin-bottom:4px;font-weight:600}
-.secret code{font-size:12px}
+.secret code{font-size:12px;font-family:var(--mono)}
 .count{font-size:11px;color:var(--muted);margin-top:8px}
-select{width:100%;border:1px solid var(--line);background:#fbfcfe;color:var(--ink);border-radius:10px;padding:11px 12px;outline:none;font:inherit}
-select:focus{border-color:#9dbcf7;box-shadow:0 0 0 3px rgba(37,99,235,.12)}
-.ledger{padding:16px 18px;border-bottom:1px solid var(--line)}
-.ledger-form{display:grid;grid-template-columns:minmax(220px,2fr) minmax(150px,1fr) auto;gap:12px;align-items:end}
-.ledger-form .btn{height:45px}
-.qr-result{display:flex;gap:18px;align-items:center;margin-top:16px;padding:16px;background:#f8fafc;border:1px solid var(--line);border-radius:12px}
-.qr-code{flex:0 0 auto;line-height:0}
-.qr-link{flex:1;min-width:0}
-.qr-link input{margin:8px 0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
-@media(max-width:640px){.stats{grid-template-columns:repeat(2,1fr)}.wrap{padding:16px 14px 64px}.sess{display:none}.ledger-form{grid-template-columns:1fr}.qr-result{align-items:flex-start;flex-wrap:wrap}}
+
+/* 平板适配 (<= 1023px): 切换为顶部可横滑标签栏 + 紧凑 4 列统计 */
+@media(max-width:1023px){
+  .tabs-bar{display:block}
+  .console-layout{grid-template-columns:1fr;padding:14px 16px 72px;gap:14px}
+  .console-side{display:none}
+  .stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .backup-form{grid-template-columns:1fr 1fr}
+  .backup-form > div{grid-column:1/-1}
+}
+
+/* 手机适配 (<= 640px): 大触控目标、16px输入防缩放、指标可折叠、所有表格自动转卡片 */
+@media(max-width:640px){
+  input,select,textarea{font-size:16px;min-height:44px}
+  .btn{min-height:44px}
+  .btn.small{min-height:38px;padding:7px 12px}
+  .top-in{padding:8px 12px;gap:6px;min-height:50px}
+  .brand{font-size:14px}
+  .brand-sub,.sess{display:none}
+  .btn-ai{padding:6px 10px;min-height:36px}
+  .tabs-bar{top:50px}
+  .console-layout{padding:12px 12px 72px;gap:12px}
+
+  /* 手机端首屏先展示 4 个核心指标，其余 7 项一键展开，避免压掉工作区 */
+  .stats-head{display:flex}
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .stat{padding:10px 12px}
+  .stat b{font-size:19px}
+  .stats-wrap:not(.expanded) .stat.stat-extra{display:none}
+
+  .panel-hd{padding:13px 14px}
+  .panel-body,.ledger{padding:14px}
+  .ledger-form,.backup-form,.form-grid-2{grid-template-columns:1fr}
+  .role-checks{grid-template-columns:1fr 1fr}
+  .action-row .btn{flex:1}
+  .qr-result{flex-direction:column;align-items:stretch;gap:12px}
+  .qr-code{align-self:center}
+  .qr-link .btn{width:100%}
+
+  /* 手机端表格卡片化：无需左右滑，一眼读全每行 */
+  .tw{padding:10px 12px;overflow:visible}
+  .tw table,.tw thead,.tw tbody,.tw tr,.tw th,.tw td{display:block;width:100%;white-space:normal}
+  .tw thead{display:none}
+  .tw tbody{display:flex;flex-direction:column;gap:10px}
+  .tw tr{
+    border:1px solid var(--line);border-radius:10px;
+    background:var(--surface);padding:10px 12px;
+  }
+  .tw td{
+    display:flex;align-items:flex-start;justify-content:space-between;gap:12px;
+    padding:6px 0;border-bottom:1px solid var(--line-soft);
+    text-align:right;font-size:13px;word-break:break-word;
+  }
+  .tw td:last-child{border-bottom:0;padding-top:8px}
+  .tw td::before{
+    content:attr(data-label);
+    flex:0 0 auto;text-align:left;font-size:12px;font-weight:600;color:var(--muted);
+  }
+}
 </style></head>
 <body>
 
@@ -100,122 +363,184 @@ select:focus{border-color:#9dbcf7;box-shadow:0 0 0 3px rgba(37,99,235,.12)}
   </form>
 </section>
 
-<main id="app" class="wrap" hidden>
-  <header class="top" style="margin:-24px -18px 0">
+<div id="app" class="app-shell" hidden>
+  <header class="top">
     <div class="top-in">
-      <div class="brand"><span class="mark" aria-hidden="true"></span><span>就医伴侣<small>DEVELOPER CONSOLE</small></span></div>
-      <button id="caNavBtn" type="button" title="AI 助手" aria-label="AI 助手" style="margin-left:-4px;border:1px solid rgba(37,99,235,.4);background:var(--accent);color:#fff;border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px;box-shadow:0 2px 8px rgba(37,99,235,.30)">✦ AI 助手</button>
+      <div class="brand">
+        <span class="mark" aria-hidden="true"></span>
+        <span>管理控制台<small class="brand-sub">DEVELOPER CONSOLE</small></span>
+      </div>
       <div class="sp"></div>
       <span id="sessInfo" class="sess"></span>
-      <button id="refresh" class="btn ghost small" type="button">刷新</button>
-      <button id="logout" class="btn ghost small" type="button">退出登录</button>
+      <div class="top-actions">
+        <button id="caNavBtn" class="btn-ai" type="button" title="AI 助手" aria-label="AI 助手">✦ AI 助手</button>
+        <button id="refresh" class="btn ghost small" type="button">刷新</button>
+        <button id="logout" class="btn ghost small" type="button">退出</button>
+      </div>
     </div>
   </header>
 
-  <div class="stats">
-    <div class="stat"><b id="cTenants">—</b><span>医院租户</span></div>
-    <div class="stat"><b id="cActiveTenants">—</b><span>生效医院</span></div>
-    <div class="stat"><b id="cExpiredTenants">—</b><span>到期医院</span></div>
-    <div class="stat"><b id="cPatientQr">—</b><span>患者有效期二维码</span></div>
-    <div class="stat"><b id="cRenewalQr">—</b><span>医院续费二维码</span></div>
-    <div class="stat"><b id="cPendingRenewals">—</b><span>待确认续期</span></div>
-    <div class="stat"><b id="cRenewalsConfirmed">—</b><span>已确认续期</span></div>
-    <div class="stat"><b id="cStaffLogins">—</b><span>院方登录</span></div>
-    <div class="stat"><b id="cBackups">—</b><span>备份快照</span></div>
-    <div class="stat"><b id="cAudits">—</b><span>审计记录</span></div>
-    <div class="stat"><b id="cTokens">—</b><span>旧 Token（兼容）</span></div>
+  <div class="tabs-bar">
+    <nav class="tabs" role="tablist" aria-label="控制台功能切换">
+      <button class="tab" role="tab" data-tab="tenants" aria-selected="true">医院列表</button>
+      <button class="tab" role="tab" data-tab="access" aria-selected="false">患者码</button>
+      <button class="tab" role="tab" data-tab="renewals" aria-selected="false">续费码</button>
+      <button class="tab" role="tab" data-tab="staff" aria-selected="false">院方人员</button>
+      <button class="tab" role="tab" data-tab="config" aria-selected="false">医院配置</button>
+      <button class="tab" role="tab" data-tab="tokens" aria-selected="false">旧 Token</button>
+      <button class="tab" role="tab" data-tab="audit" aria-selected="false">审计日志</button>
+      <button class="tab" role="tab" data-tab="backups" aria-selected="false">备份恢复</button>
+    </nav>
   </div>
 
-  <nav class="tabs" role="tablist">
-    <button class="tab" role="tab" data-tab="tenants" aria-selected="true">医院列表</button>
-    <button class="tab" role="tab" data-tab="access" aria-selected="false">患者有效期二维码</button>
-    <button class="tab" role="tab" data-tab="renewals" aria-selected="false">医院续费二维码</button>
-    <button class="tab" role="tab" data-tab="tokens" aria-selected="false">旧 Token（兼容）</button>
-    <button class="tab" role="tab" data-tab="staff" aria-selected="false">院方人员</button>
-    <button class="tab" role="tab" data-tab="config" aria-selected="false">医院配置</button>
-    <button class="tab" role="tab" data-tab="audit" aria-selected="false">审计日志</button>
-    <button class="tab" role="tab" data-tab="backups" aria-selected="false">备份</button>
-  </nav>
-  <datalist id="tenantOptions"></datalist>
+  <div class="console-layout">
+    <aside class="console-side" aria-label="控制台导航">
+      <div class="side-title">全局运营导航</div>
+      <nav class="side-nav" id="sideNav">
+        <button class="side-btn" type="button" data-tab="tenants" aria-selected="true"><span>医院列表</span></button>
+        <button class="side-btn" type="button" data-tab="access" aria-selected="false"><span>患者有效期二维码</span></button>
+        <button class="side-btn" type="button" data-tab="renewals" aria-selected="false"><span>医院续费二维码</span></button>
+        <button class="side-btn" type="button" data-tab="staff" aria-selected="false"><span>院方人员</span></button>
+        <button class="side-btn" type="button" data-tab="config" aria-selected="false"><span>医院配置（台账）</span></button>
+        <button class="side-btn" type="button" data-tab="tokens" aria-selected="false"><span>旧 Token（兼容）</span></button>
+        <button class="side-btn" type="button" data-tab="audit" aria-selected="false"><span>审计日志</span></button>
+        <button class="side-btn" type="button" data-tab="backups" aria-selected="false"><span>备份与恢复</span></button>
+      </nav>
+    </aside>
 
-  <section class="panel" id="panel-tenants"><h2>医院列表</h2><div class="tw"><table><thead><tr><th>tenant_id</th><th>订阅状态</th><th>方案</th><th>到期时间</th><th>患者二维码</th><th>续费二维码</th><th>旧 Token（兼容）</th><th>医院目录</th></tr></thead><tbody id="tbTenants"></tbody></table></div><div id="emptyTenants" class="empty" hidden>还没有医院数据</div></section>
-  <section class="panel" id="panel-access" hidden><h2>患者有效期二维码</h2>
-    <div class="ledger">
-      <p class="hint" style="margin:0 0 14px">仅用于患者有效期访问，与医院续费二维码严格分开。价格口径待确认。</p>
-      <div class="ledger-form">
-        <div><label for="accessTenant">医院（可选择或输入 tenant_id）</label><input id="accessTenant" list="tenantOptions" placeholder="如 hosp-demo-001"></div>
-        <div><label for="accessPlan">有效期方案</label><select id="accessPlan"><option value="trial7">试用 7 天</option><option value="quarter">3 个月</option><option value="year">年约 1 年</option></select></div>
-        <button id="accessGenerate" class="btn" type="button">生成患者二维码</button>
-      </div>
-      <p id="accessMsg" class="msg" role="status"></p>
-      <div id="accessResult" class="qr-result" hidden></div>
-    </div>
-    <div class="tw"><table><thead><tr><th>ID</th><th>医院</th><th>方案</th><th>创建时间</th><th>到期时间</th><th>首次扫码</th><th>最近扫码</th><th>次数</th><th>状态</th><th>价格</th><th>链接</th></tr></thead><tbody id="tbAccess"></tbody></table></div><div id="emptyAccess" class="empty" hidden>还没有患者有效期二维码</div>
-  </section>
-  <section class="panel" id="panel-renewals" hidden><h2>医院续费二维码</h2>
-    <div class="ledger">
-      <p class="hint" style="margin:0 0 14px">仅用于医院续期台账，与患者有效期二维码严格分开；不发生真实扣款。价格口径待确认。</p>
-      <div class="ledger-form">
-        <div><label for="renewalTenant">医院（可选择或输入 tenant_id）</label><input id="renewalTenant" list="tenantOptions" placeholder="如 hosp-demo-001"></div>
-        <div><label for="renewalPlan">续期方案</label><select id="renewalPlan"><option value="trial7">续期 7 天</option><option value="quarter">续期 3 个月</option><option value="year">年约 1 年</option></select></div>
-        <button id="renewalGenerate" class="btn" type="button">生成续费二维码</button>
-      </div>
-      <p id="renewalMsg" class="msg" role="status"></p>
-      <div id="renewalResult" class="qr-result" hidden></div>
-    </div>
-    <div class="tw"><table><thead><tr><th>ID</th><th>医院</th><th>方案</th><th>创建时间</th><th>状态</th><th>扫码时间</th><th>扫码人</th><th>确认时间</th><th>价格</th><th>链接</th><th>操作</th></tr></thead><tbody id="tbRenewals"></tbody></table></div><div id="emptyRenewals" class="empty" hidden>还没有医院续费二维码</div>
-  </section>
-  <section class="panel" id="panel-tokens" hidden><h2>旧 Token（兼容）</h2><div class="tw"><table><thead><tr><th>医院</th><th>Token</th><th>状态</th><th>到期</th><th>最近扫码</th><th></th></tr></thead><tbody id="tbTokens"></tbody></table></div><div id="emptyTokens" class="empty" hidden>还没有旧 Token 数据</div></section>
-  <section class="panel" id="panel-staff" hidden><h2>院方人员</h2>
-    <div style="padding:16px 18px">
-      <div class="row" style="display:flex;gap:8px;margin-bottom:14px">
-        <input id="staffQ" placeholder="搜索账号，留空只看已开通的院方人员" style="flex:1">
-        <button id="staffSearch" class="btn ghost small" type="button">搜索</button>
-      </div>
-      <div class="tw"><table><thead><tr><th>账号</th><th>院方</th><th>岗位</th><th>医院</th><th></th></tr></thead><tbody id="tbStaff"></tbody></table></div>
-      <div id="emptyStaff" class="empty" hidden>还没有院方人员，先让对方注册账号，再在这里开通</div>
-      <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
-      <h3 style="font-size:14px;margin:0 0 4px" id="staffFormTitle">开通 / 修改院方账号</h3>
-      <p class="sub" style="font-size:12px;color:var(--muted);margin:0 0 12px">先填写对方已注册的账号，再选择岗位和医院。</p>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
-        <div><label for="staffUser">账号</label><input id="staffUser" placeholder="对方注册的用户名"></div>
-        <div><label for="staffTenant">医院租户 tenant_id</label><input id="staffTenant" placeholder="如 hosp-demo-001"></div>
-      </div>
-      <label style="margin-top:14px">岗位（至少选一个）</label>
-      <div id="staffRoles" style="display:flex;flex-wrap:wrap;gap:10px"></div>
-      <p id="staffMsg" class="msg" role="status"></p>
-      <div class="row" style="display:flex;gap:8px;margin-top:8px">
-        <button id="staffSave" class="btn" type="button">保存开通</button>
-        <button id="staffDisable" class="btn ghost" type="button">停用院方权限</button>
-      </div>
-    </div>
-  </section>
-  <section class="panel" id="panel-config" hidden><h2>医院配置（台账打通）</h2>
-    <div style="padding:16px 18px">
-      <div class="row" style="display:flex;gap:8px;margin-bottom:12px">
-        <input id="cfgTenant" placeholder="tenant_id，如 hosp-demo-001" style="flex:1">
-        <button id="cfgLoad" class="btn ghost small" type="button">读取</button>
-      </div>
-      <div id="cfgMeta" class="sub" style="font-size:12px;color:var(--muted)">输入医院租户后读取，保存前会按服务目录规则校验。</div>
-      <textarea id="cfgJson" rows="18" spellcheck="false" placeholder="读取后在这里编辑服务目录 JSON" style="width:100%;margin-top:10px;font-family:ui-monospace,Menlo,monospace;font-size:12px;line-height:1.55;border:1px solid var(--line);border-radius:10px;padding:12px;background:#0f172a;color:#e2e8f0;display:none"></textarea>
-      <p id="cfgMsg" class="msg" role="status"></p>
-      <div class="row" style="display:flex;gap:8px;margin-top:8px">
-        <button id="cfgSave" class="btn" type="button" disabled>校验并保存</button>
-      </div>
-    </div>
-  </section>
-  <section class="panel" id="panel-audit" hidden><h2>审计日志</h2><div class="tw"><table><thead><tr><th>时间</th><th>操作</th><th>对象</th><th>IP</th></tr></thead><tbody id="tbAudit"></tbody></table></div><div id="emptyAudit" class="empty" hidden>还没有审计记录</div></section>
-  <section class="panel" id="panel-backups" hidden><h2>备份与恢复</h2>
-    <p class="hint" style="margin:0 0 12px">恢复和清除都会先自动生成清除前/恢复前快照；测试清除只允许在 APP_ENV=test 使用。医院数据只按租户隔离处理。</p>
-    <div class="ledger-form">
-      <div><label for="bkTenant">医院 tenant_id（留空=全部备份；恢复/清除必须填写）</label><input id="bkTenant" list="tenantOptions" placeholder="如 hosp-demo-001"></div>
-      <button id="bkRun" class="btn" type="button">立即备份</button>
-      <button id="bkClearTest" class="btn ghost" type="button">清除测试数据</button>
-      <button id="bkClearTenant" class="btn ghost" type="button" style="color:var(--danger);border-color:var(--danger)">清除该院数据</button>
-    </div>
-    <p id="bkMsg" class="msg" role="status"></p>
-    <div class="tw"><table><thead><tr><th>备份 ID</th><th>时间</th><th>范围</th><th>条目</th><th>大小</th><th>操作</th></tr></thead><tbody id="tbBackups"></tbody></table></div><div id="emptyBackups" class="empty" hidden>还没有备份快照</div></section>
-</main>
+    <main class="console-main">
+      <section class="stats-wrap" id="statsWrap" aria-label="核心运营指标">
+        <div class="stats-head">
+          <span>核心运行概览</span>
+          <button id="statsToggle" class="btn ghost small" type="button" aria-expanded="false">展开全部 11 项</button>
+        </div>
+        <div class="stats">
+          <div class="stat"><b id="cTenants">—</b><span>医院租户</span></div>
+          <div class="stat"><b id="cActiveTenants">—</b><span>生效医院</span></div>
+          <div class="stat"><b id="cPendingRenewals">—</b><span>待确认续期</span></div>
+          <div class="stat"><b id="cPatientQr">—</b><span>患者有效期二维码</span></div>
+          <div class="stat stat-extra"><b id="cExpiredTenants">—</b><span>到期医院</span></div>
+          <div class="stat stat-extra"><b id="cRenewalQr">—</b><span>医院续费二维码</span></div>
+          <div class="stat stat-extra"><b id="cRenewalsConfirmed">—</b><span>已确认续期</span></div>
+          <div class="stat stat-extra"><b id="cStaffLogins">—</b><span>院方登录</span></div>
+          <div class="stat stat-extra"><b id="cBackups">—</b><span>备份快照</span></div>
+          <div class="stat stat-extra"><b id="cAudits">—</b><span>审计记录</span></div>
+          <div class="stat stat-extra"><b id="cTokens">—</b><span>旧 Token（兼容）</span></div>
+        </div>
+      </section>
+
+      <datalist id="tenantOptions"></datalist>
+
+      <section class="panel" id="panel-tenants">
+        <div class="panel-hd"><h2>医院列表</h2></div>
+        <div class="tw"><table><thead><tr><th>tenant_id</th><th>订阅状态</th><th>方案</th><th>到期时间</th><th>患者二维码</th><th>续费二维码</th><th>旧 Token</th><th>医院目录</th></tr></thead><tbody id="tbTenants"></tbody></table></div>
+        <div id="emptyTenants" class="empty" hidden>还没有医院数据</div>
+      </section>
+
+      <section class="panel" id="panel-access" hidden>
+        <div class="panel-hd"><h2>患者有效期二维码</h2></div>
+        <div class="ledger">
+          <p class="hint">仅用于患者有效期访问，与医院续费二维码严格分开。同院发新码将自动撤销旧 active 码；价格口径待确认。</p>
+          <div class="ledger-form">
+            <div><label for="accessTenant">医院（可选择或输入 tenant_id）</label><input id="accessTenant" list="tenantOptions" placeholder="如 hosp-demo-001"></div>
+            <div><label for="accessPlan">有效期方案</label><select id="accessPlan"><option value="trial7">试用 7 天</option><option value="quarter">3 个月</option><option value="year">年约 1 年</option></select></div>
+            <button id="accessGenerate" class="btn" type="button">生成患者二维码</button>
+          </div>
+          <p id="accessMsg" class="msg" role="status"></p>
+          <div id="accessResult" class="qr-result" hidden></div>
+        </div>
+        <div class="tw"><table><thead><tr><th>ID</th><th>医院</th><th>方案</th><th>创建时间</th><th>到期时间</th><th>首次扫码</th><th>最近扫码</th><th>次数</th><th>状态</th><th>价格</th><th>链接</th></tr></thead><tbody id="tbAccess"></tbody></table></div>
+        <div id="emptyAccess" class="empty" hidden>还没有患者有效期二维码</div>
+      </section>
+
+      <section class="panel" id="panel-renewals" hidden>
+        <div class="panel-hd"><h2>医院续费二维码</h2></div>
+        <div class="ledger">
+          <p class="hint">仅用于医院续期台账，与患者有效期二维码严格分开；不发生真实扣款。价格口径待确认。</p>
+          <div class="ledger-form">
+            <div><label for="renewalTenant">医院（可选择或输入 tenant_id）</label><input id="renewalTenant" list="tenantOptions" placeholder="如 hosp-demo-001"></div>
+            <div><label for="renewalPlan">续期方案</label><select id="renewalPlan"><option value="trial7">续期 7 天</option><option value="quarter">续期 3 个月</option><option value="year">年约 1 年</option></select></div>
+            <button id="renewalGenerate" class="btn" type="button">生成续费二维码</button>
+          </div>
+          <p id="renewalMsg" class="msg" role="status"></p>
+          <div id="renewalResult" class="qr-result" hidden></div>
+        </div>
+        <div class="tw"><table><thead><tr><th>ID</th><th>医院</th><th>方案</th><th>创建时间</th><th>状态</th><th>扫码时间</th><th>扫码人</th><th>确认时间</th><th>价格</th><th>链接</th><th>操作</th></tr></thead><tbody id="tbRenewals"></tbody></table></div>
+        <div id="emptyRenewals" class="empty" hidden>还没有医院续费二维码</div>
+      </section>
+
+      <section class="panel" id="panel-tokens" hidden>
+        <div class="panel-hd"><h2>旧 Token（兼容）</h2></div>
+        <div class="tw"><table><thead><tr><th>医院</th><th>Token</th><th>状态</th><th>到期</th><th>最近扫码</th><th>操作</th></tr></thead><tbody id="tbTokens"></tbody></table></div>
+        <div id="emptyTokens" class="empty" hidden>还没有旧 Token 数据</div>
+      </section>
+
+      <section class="panel" id="panel-staff" hidden>
+        <div class="panel-hd"><h2>院方人员</h2></div>
+        <div class="panel-body">
+          <div class="search-row">
+            <input id="staffQ" placeholder="搜索账号，留空只看已开通的院方人员">
+            <button id="staffSearch" class="btn ghost small" type="button">搜索</button>
+          </div>
+          <div class="tw"><table><thead><tr><th>账号</th><th>院方</th><th>岗位</th><th>医院</th><th>操作</th></tr></thead><tbody id="tbStaff"></tbody></table></div>
+          <div id="emptyStaff" class="empty" hidden>还没有院方人员，先让对方注册账号，再在这里开通</div>
+          <hr style="border:0;border-top:1px solid var(--line-soft);margin:20px 0">
+          <h3 style="font-size:14px;margin:0 0 4px" id="staffFormTitle">开通 / 修改院方账号</h3>
+          <p class="hint" style="margin:0 0 12px">先填写对方已注册的账号，再选择岗位和医院。</p>
+          <div class="form-grid-2">
+            <div><label for="staffUser">账号</label><input id="staffUser" placeholder="对方注册的用户名"></div>
+            <div><label for="staffTenant">医院租户 tenant_id</label><input id="staffTenant" list="tenantOptions" placeholder="如 hosp-demo-001"></div>
+          </div>
+          <label style="margin-top:14px">岗位（至少选一个）</label>
+          <div id="staffRoles" class="role-checks"></div>
+          <p id="staffMsg" class="msg" role="status"></p>
+          <div class="action-row">
+            <button id="staffSave" class="btn" type="button">保存开通</button>
+            <button id="staffDisable" class="btn danger-ghost" type="button">停用院方权限</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" id="panel-config" hidden>
+        <div class="panel-hd"><h2>医院配置（台账打通）</h2></div>
+        <div class="panel-body">
+          <div class="search-row">
+            <input id="cfgTenant" list="tenantOptions" placeholder="tenant_id，如 hosp-demo-001">
+            <button id="cfgLoad" class="btn ghost small" type="button">读取</button>
+          </div>
+          <div id="cfgMeta" class="hint" style="margin:0">输入医院租户后读取，保存前会按服务目录规则校验。</div>
+          <textarea id="cfgJson" class="cfg-editor" rows="18" spellcheck="false" placeholder="读取后在这里编辑服务目录 JSON"></textarea>
+          <p id="cfgMsg" class="msg" role="status"></p>
+          <div class="action-row">
+            <button id="cfgSave" class="btn" type="button" disabled>校验并保存</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" id="panel-audit" hidden>
+        <div class="panel-hd"><h2>审计日志</h2></div>
+        <div class="tw"><table><thead><tr><th>时间</th><th>操作</th><th>对象</th><th>IP</th></tr></thead><tbody id="tbAudit"></tbody></table></div>
+        <div id="emptyAudit" class="empty" hidden>还没有审计记录</div>
+      </section>
+
+      <section class="panel" id="panel-backups" hidden>
+        <div class="panel-hd"><h2>备份与恢复</h2></div>
+        <div class="ledger">
+          <p class="hint">恢复和清除都会先自动生成清除前 / 恢复前快照；测试清除只允许在 APP_ENV=test 使用。医院数据只按租户隔离处理。</p>
+          <div class="backup-form">
+            <div><label for="bkTenant">医院 tenant_id（留空=全部备份；恢复/清除必填）</label><input id="bkTenant" list="tenantOptions" placeholder="如 hosp-demo-001"></div>
+            <button id="bkRun" class="btn" type="button">立即备份</button>
+            <button id="bkClearTest" class="btn ghost" type="button">清除测试数据</button>
+            <button id="bkClearTenant" class="btn danger-ghost" type="button">清除该院数据</button>
+          </div>
+          <p id="bkMsg" class="msg" role="status"></p>
+        </div>
+        <div class="tw"><table><thead><tr><th>备份 ID</th><th>时间</th><th>范围</th><th>条目</th><th>大小</th><th>操作</th></tr></thead><tbody id="tbBackups"></tbody></table></div>
+        <div id="emptyBackups" class="empty" hidden>还没有备份快照</div>
+      </section>
+    </main>
+  </div>
+</div>
 
 <div id="dlg" class="mask" hidden>
   <form id="dlgForm" class="dlg" autocomplete="off">
@@ -248,7 +573,7 @@ select:focus{border-color:#9dbcf7;box-shadow:0 0 0 3px rgba(37,99,235,.12)}
     ['R4', '发布审计'], ['R5', '前台核销'], ['R6', '医务法务']
   ];
   $('staffRoles').innerHTML = ROLES.map(function (r) {
-    return '<label style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink);margin:0"><input type="checkbox" value="' + r[0] + '" style="width:auto">' + r[0] + ' ' + r[1] + '</label>';
+    return '<label class="role-check"><input type="checkbox" value="' + r[0] + '"><span>' + r[0] + ' ' + r[1] + '</span></label>';
   }).join('');
 
   function $(id) { return document.getElementById(id); }
@@ -372,20 +697,20 @@ select:focus{border-color:#9dbcf7;box-shadow:0 0 0 3px rgba(37,99,235,.12)}
     $('tbTenants').innerHTML = rows.map(function (t) {
       var subscription = t.subscription || {};
       var state = t.subscription_state || subscription.state || subscription.status;
-      return '<tr><td class="mono">' + esc(t.tenant_id) + '</td><td>' + subscriptionChip(state) + '</td><td>' + esc(subscription.plan_label || subscription.plan || '—') + '</td><td>' + fmt(subscription.expires_at) + '</td><td>' + esc(t.patient_qr == null ? '—' : t.patient_qr) + '</td><td>' + esc(t.renewal_qr == null ? '—' : t.renewal_qr) + '</td><td>' + esc(t.tokens) + '</td><td>' + (t.catalog ? '<span class="chip ok">已配置</span>' : '<span class="chip">未配置</span>') + '</td></tr>';
+      return '<tr><td data-label="tenant_id" class="mono">' + esc(t.tenant_id) + '</td><td data-label="订阅状态">' + subscriptionChip(state) + '</td><td data-label="方案">' + esc(subscription.plan_label || subscription.plan || '—') + '</td><td data-label="到期时间">' + fmt(subscription.expires_at) + '</td><td data-label="患者二维码">' + esc(t.patient_qr == null ? '—' : t.patient_qr) + '</td><td data-label="续费二维码">' + esc(t.renewal_qr == null ? '—' : t.renewal_qr) + '</td><td data-label="旧 Token">' + esc(t.tokens) + '</td><td data-label="医院目录">' + (t.catalog ? '<span class="chip ok">已配置</span>' : '<span class="chip">未配置</span>') + '</td></tr>';
     }).join('');
     $('emptyTenants').hidden = rows.length > 0;
   }
   function renderAccess(rows) {
     $('tbAccess').innerHTML = rows.map(function (a) {
-      return '<tr><td class="mono">' + esc(a.id) + '</td><td class="mono">' + esc(a.tenant_id) + '</td><td>' + esc(a.plan_label || a.plan) + '</td><td>' + fmt(a.created_at) + '</td><td>' + fmt(a.expires_at) + '</td><td>' + fmt(a.first_scan_at) + '</td><td>' + fmt(a.last_scan_at) + '</td><td>' + esc(a.scan_count == null ? 0 : a.scan_count) + '</td><td>' + stateChip(a.state || a.status) + '</td><td>价格口径待确认</td><td>' + copyButton(a.url) + '</td></tr>';
+      return '<tr><td data-label="ID" class="mono">' + esc(a.id) + '</td><td data-label="医院" class="mono">' + esc(a.tenant_id) + '</td><td data-label="方案">' + esc(a.plan_label || a.plan) + '</td><td data-label="创建时间">' + fmt(a.created_at) + '</td><td data-label="到期时间">' + fmt(a.expires_at) + '</td><td data-label="首次扫码">' + fmt(a.first_scan_at) + '</td><td data-label="最近扫码">' + fmt(a.last_scan_at) + '</td><td data-label="次数">' + esc(a.scan_count == null ? 0 : a.scan_count) + '</td><td data-label="状态">' + stateChip(a.state || a.status) + '</td><td data-label="价格">价格口径待确认</td><td data-label="链接">' + copyButton(a.url) + '</td></tr>';
     }).join('');
     $('emptyAccess').hidden = rows.length > 0;
   }
   function renderRenewals(rows) {
     $('tbRenewals').innerHTML = rows.map(function (r) {
       var action = r.status === 'pending_confirm' ? '<button class="btn small" type="button" data-confirm="' + esc(r.id) + '">确认续期</button>' : '—';
-      return '<tr><td class="mono">' + esc(r.id) + '</td><td class="mono">' + esc(r.tenant_id) + '</td><td>' + esc(r.plan_label || r.plan) + '</td><td>' + fmt(r.created_at) + '</td><td>' + renewalChip(r.status) + '</td><td>' + fmt(r.scanned_at) + '</td><td class="mono">' + esc(r.scanned_by || '—') + '</td><td>' + fmt(r.confirmed_at) + '</td><td>价格口径待确认</td><td>' + copyButton(r.url) + '</td><td>' + action + '</td></tr>';
+      return '<tr><td data-label="ID" class="mono">' + esc(r.id) + '</td><td data-label="医院" class="mono">' + esc(r.tenant_id) + '</td><td data-label="方案">' + esc(r.plan_label || r.plan) + '</td><td data-label="创建时间">' + fmt(r.created_at) + '</td><td data-label="状态">' + renewalChip(r.status) + '</td><td data-label="扫码时间">' + fmt(r.scanned_at) + '</td><td data-label="扫码人" class="mono">' + esc(r.scanned_by || '—') + '</td><td data-label="确认时间">' + fmt(r.confirmed_at) + '</td><td data-label="价格">价格口径待确认</td><td data-label="链接">' + copyButton(r.url) + '</td><td data-label="操作">' + action + '</td></tr>';
     }).join('');
     $('emptyRenewals').hidden = rows.length > 0;
   }
@@ -473,19 +798,19 @@ select:focus{border-color:#9dbcf7;box-shadow:0 0 0 3px rgba(37,99,235,.12)}
   }
   function renderTokens(rows) {
     $('tbTokens').innerHTML = rows.map(function (t) {
-      return '<tr><td class="mono">' + esc(t.tenant_id) + '</td><td class="mono">' + esc(t.masked) + '</td><td>' + stateChip(t.state) + '</td><td>' + fmt(t.expires_at) + '</td><td>' + fmt(t.last_scan) + '</td><td><button class="btn ghost small" type="button" data-reveal="' + esc(t.ref) + '">显示</button></td></tr>';
+      return '<tr><td data-label="医院" class="mono">' + esc(t.tenant_id) + '</td><td data-label="Token" class="mono">' + esc(t.masked) + '</td><td data-label="状态">' + stateChip(t.state) + '</td><td data-label="到期">' + fmt(t.expires_at) + '</td><td data-label="最近扫码">' + fmt(t.last_scan) + '</td><td data-label="操作"><button class="btn ghost small" type="button" data-reveal="' + esc(t.ref) + '">显示</button></td></tr>';
     }).join('');
     $('emptyTokens').hidden = rows.length > 0;
   }
   function renderAudit(rows) {
     $('tbAudit').innerHTML = rows.map(function (a) {
-      return '<tr><td>' + fmt(a.at || a.time) + '</td><td class="mono">' + esc(a.op || a.action || '') + '</td><td class="mono">' + esc(a.detail || a.tenant_id || '') + '</td><td class="mono">' + esc(a.ip || '') + '</td></tr>';
+      return '<tr><td data-label="时间">' + fmt(a.at || a.time) + '</td><td data-label="操作" class="mono">' + esc(a.op || a.action || '') + '</td><td data-label="对象" class="mono">' + esc(a.detail || a.tenant_id || '') + '</td><td data-label="IP" class="mono">' + esc(a.ip || '') + '</td></tr>';
     }).join('');
     $('emptyAudit').hidden = rows.length > 0;
   }
   function renderBackups(rows) {
     $('tbBackups').innerHTML = rows.map(function (b) {
-      return '<tr><td class="mono">' + esc(b.id || b.key) + '</td><td>' + fmt(b.created_at || b.at || b.created) + '</td><td class="mono">' + esc(b.tenant_id || '全部') + '</td><td>' + esc(b.count == null ? '' : b.count) + '</td><td>' + esc(b.bytes == null ? '' : Math.ceil(b.bytes / 1024) + ' KB') + '</td><td><button class="btn ghost small" type="button" data-restore="' + esc(b.id || b.key) + '">按院恢复</button></td></tr>';
+      return '<tr><td data-label="备份 ID" class="mono">' + esc(b.id || b.key) + '</td><td data-label="时间">' + fmt(b.created_at || b.at || b.created) + '</td><td data-label="范围" class="mono">' + esc(b.tenant_id || '全部') + '</td><td data-label="条目">' + esc(b.count == null ? '' : b.count) + '</td><td data-label="大小">' + esc(b.bytes == null ? '' : Math.ceil(b.bytes / 1024) + ' KB') + '</td><td data-label="操作"><button class="btn ghost small" type="button" data-restore="' + esc(b.id || b.key) + '">按院恢复</button></td></tr>';
     }).join('');
     $('emptyBackups').hidden = rows.length > 0;
   }
@@ -541,7 +866,7 @@ select:focus{border-color:#9dbcf7;box-shadow:0 0 0 3px rgba(37,99,235,.12)}
   });
   function renderStaff(rows) {
     $('tbStaff').innerHTML = rows.map(function (s) {
-      return '<tr><td class="mono">' + esc(s.username) + '</td><td>' + (s.staff ? '<span class="chip ok">已开通</span>' : '<span class="chip">普通账号</span>') + '</td><td class="mono">' + esc((s.roles || []).join(' ') || '—') + '</td><td class="mono">' + esc((s.tenant_ids || []).join(' ') || '—') + '</td><td><button class="btn ghost small" type="button" data-staff="' + esc(s.username) + '" data-roles="' + esc((s.roles || []).join(',')) + '" data-tenants="' + esc((s.tenant_ids || []).join(',')) + '">编辑</button></td></tr>';
+      return '<tr><td data-label="账号" class="mono">' + esc(s.username) + '</td><td data-label="院方">' + (s.staff ? '<span class="chip ok">已开通</span>' : '<span class="chip">普通账号</span>') + '</td><td data-label="岗位" class="mono">' + esc((s.roles || []).join(' ') || '—') + '</td><td data-label="医院" class="mono">' + esc((s.tenant_ids || []).join(' ') || '—') + '</td><td data-label="操作"><button class="btn ghost small" type="button" data-staff="' + esc(s.username) + '" data-roles="' + esc((s.roles || []).join(',')) + '" data-tenants="' + esc((s.tenant_ids || []).join(',')) + '">编辑</button></td></tr>';
     }).join('');
     $('emptyStaff').hidden = rows.length > 0;
   }
@@ -648,7 +973,6 @@ select:focus{border-color:#9dbcf7;box-shadow:0 0 0 3px rgba(37,99,235,.12)}
     if (revealTimer) { clearTimeout(revealTimer); revealTimer = 0; }
   }
 
-  // 登录
   $('loginForm').addEventListener('submit', function (e) {
     e.preventDefault();
     var key = $('key').value;
@@ -679,7 +1003,6 @@ select:focus{border-color:#9dbcf7;box-shadow:0 0 0 3px rgba(37,99,235,.12)}
     });
   });
 
-  // 会话恢复
   if (sess) {
     api('/api/admin/session').then(function (r) {
       if (r.ok && r.data && r.data.ok) enterApp(); else { dropSession(); showLogin(); }
@@ -688,7 +1011,6 @@ select:focus{border-color:#9dbcf7;box-shadow:0 0 0 3px rgba(37,99,235,.12)}
     showLogin();
   }
 
-  // 顶部
   $('refresh').addEventListener('click', function () { loadAll(); toast('已刷新'); });
   $('logout').addEventListener('click', function () {
     api('/api/admin/logout', { method: 'POST' }).catch(function () { });
@@ -696,16 +1018,25 @@ select:focus{border-color:#9dbcf7;box-shadow:0 0 0 3px rgba(37,99,235,.12)}
     $('loginMsg').textContent = '已退出登录'; $('loginMsg').className = 'msg ok';
   });
 
-  // Tab
-  document.querySelectorAll('.tab').forEach(function (b) {
+  $('statsToggle').addEventListener('click', function () {
+    var wrap = $('statsWrap');
+    var on = wrap.classList.toggle('expanded');
+    $('statsToggle').setAttribute('aria-expanded', String(on));
+    $('statsToggle').textContent = on ? '收起次要指标' : '展开全部 11 项';
+  });
+
+  document.querySelectorAll('[data-tab]').forEach(function (b) {
     b.addEventListener('click', function () {
       var name = b.getAttribute('data-tab');
-      document.querySelectorAll('.tab').forEach(function (x) { x.setAttribute('aria-selected', String(x === b)); });
-      ['tenants', 'access', 'renewals', 'tokens', 'staff', 'config', 'audit', 'backups'].forEach(function (k) { $('panel-' + k).hidden = k !== name; });
+      document.querySelectorAll('[data-tab]').forEach(function (x) {
+        x.setAttribute('aria-selected', String(x.getAttribute('data-tab') === name));
+      });
+      ['tenants', 'access', 'renewals', 'tokens', 'staff', 'config', 'audit', 'backups'].forEach(function (k) {
+        $('panel-' + k).hidden = k !== name;
+      });
     });
   });
 
-  // 患者有效期二维码与医院续费二维码
   $('accessGenerate').addEventListener('click', generateAccess);
   $('renewalGenerate').addEventListener('click', generateRenewal);
   $('panel-access').addEventListener('click', function (e) {
@@ -719,7 +1050,6 @@ select:focus{border-color:#9dbcf7;box-shadow:0 0 0 3px rgba(37,99,235,.12)}
     if (b) confirmRenewal(b.getAttribute('data-confirm'), b);
   });
 
-  // 院方人员
   $('staffSearch').addEventListener('click', function () { loadStaff($('staffQ').value.trim()); });
   $('staffQ').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); loadStaff($('staffQ').value.trim()); } });
   $('tbStaff').addEventListener('click', function (e) {
@@ -728,12 +1058,11 @@ select:focus{border-color:#9dbcf7;box-shadow:0 0 0 3px rgba(37,99,235,.12)}
   });
   $('staffSave').addEventListener('click', saveStaff);
   $('staffDisable').addEventListener('click', disableStaff);
-  // 医院配置
+
   $('cfgLoad').addEventListener('click', loadConfig);
   $('cfgSave').addEventListener('click', saveConfig);
   $('cfgTenant').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); loadConfig(); } });
 
-  // 显示完整 Token
   $('tbTokens').addEventListener('click', function (e) {
     var b = e.target.closest('[data-reveal]');
     if (b) openReveal(b.getAttribute('data-reveal'));
@@ -773,33 +1102,33 @@ select:focus{border-color:#9dbcf7;box-shadow:0 0 0 3px rgba(37,99,235,.12)}
   $('dlgCancel').addEventListener('click', closeReveal);
   $('dlg').addEventListener('click', function (e) { if (e.target === $('dlg')) closeReveal(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('dlg').hidden) closeReveal(); });
-  // 控制台不做缓存，避免残留旧页面
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.getRegistrations().then(function (rs) { rs.forEach(function (r) { r.unregister(); }); }).catch(function () { });
   }
 })();
 </script>
 <style id="ca-assistant-style">
-.ca-panel{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 16px);width:420px;max-width:calc(100vw - 24px);max-height:80vh;background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:0 20px 50px rgba(15,23,42,.18);z-index:5999;display:none;flex-direction:column;overflow:hidden;color:var(--ink)}
+.ca-panel{position:fixed;right:20px;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);width:420px;max-width:calc(100vw - 24px);max-height:78vh;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 20px 50px rgba(15,23,42,.18);z-index:5999;display:none;flex-direction:column;overflow:hidden;color:var(--ink)}
 .ca-panel.open{display:flex}
 .ca-hd{padding:12px 16px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;background:var(--accent-soft)}
-.ca-hd b{font-size:14px;color:var(--ink)}.ca-hd small{color:var(--muted);font-size:12px;flex:1}
-.ca-x{margin-left:auto;border:0;background:transparent;color:var(--muted);font-size:18px;cursor:pointer;line-height:1}
-.ca-log{flex:1;overflow-y:auto;padding:12px 14px;font-size:14px;line-height:1.6}
-.ca-log .ca-b{margin:8px 0;padding:8px 12px;border-radius:12px;max-width:88%}
+.ca-hd b{font-size:14px;color:var(--accent)}.ca-hd small{color:var(--muted);font-size:12px;flex:1}
+.ca-x{margin-left:auto;border:0;background:transparent;color:var(--muted);font-size:20px;width:32px;height:32px;border-radius:8px;cursor:pointer;line-height:1}
+.ca-log{flex:1;overflow-y:auto;padding:12px 14px;font-size:13.5px;line-height:1.6}
+.ca-log .ca-b{margin:8px 0;padding:9px 12px;border-radius:10px;max-width:88%}
 .ca-log .ca-b.u{background:var(--accent);color:#fff;margin-left:auto}
-.ca-log .ca-b.a{background:#f1f5f9;color:var(--ink)}
-.ca-log .ca-b.a[data-err]{background:#fef2f2;color:#b91c1c}
+.ca-log .ca-b.a{background:var(--surface-sub);border:1px solid var(--line-soft);color:var(--ink)}
+.ca-log .ca-b.a[data-err]{background:var(--danger-bg);color:var(--danger);border-color:var(--danger-line)}
 .ca-sug{display:flex;gap:6px 8px;flex-wrap:wrap;padding:0 12px 8px}
-.ca-sug button{background:#f1f5f9;border:1px solid var(--line);border-radius:999px;color:var(--ink);padding:5px 10px;font-size:12px;cursor:pointer}
-.ca-sug button:hover{background:var(--accent-soft)}
-.ca-ft{border-top:1px solid var(--line);padding:10px;display:flex;gap:8px;align-items:flex-end}
-.ca-ft textarea{min-height:44px;flex:1;resize:none;background:#fbfcfe;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit}
-.ca-ft textarea:focus{outline:none;border-color:var(--accent)}
-.ca-ft button{border:0;background:var(--accent);color:#fff;border-radius:10px;padding:0 16px;height:44px;font:inherit;font-weight:600}
-.ca-ft button:disabled{opacity:.5;cursor:default}
+.ca-sug button{background:var(--surface-sub);border:1px solid var(--line);border-radius:8px;color:var(--ink-2);padding:6px 10px;font-size:12px;cursor:pointer}
+.ca-sug button:hover{background:var(--accent-soft);color:var(--accent);border-color:var(--accent-border)}
+.ca-ft{border-top:1px solid var(--line);padding:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
+.ca-ft .ca-voicerow{flex-basis:100%}
+.ca-ft textarea{min-height:44px;flex:1;resize:none;background:var(--surface-sub);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit}
+.ca-ft textarea:focus{outline:none;border-color:var(--accent);background:var(--surface)}
+.ca-ft > button{border:0;background:var(--accent);color:#fff;border-radius:8px;padding:0 16px;height:44px;font:inherit;font-weight:600}
+.ca-ft > button:disabled{opacity:.5;cursor:default}
+@media(max-width:640px){.ca-panel{right:12px;left:12px;width:auto;max-width:none}}
 </style>
-
 
 <div class="ca-panel" id="caPanel">
   <div class="ca-hd"><b>智能助手</b><small>管理员专属，数据操作慎之又慎</small><button class="ca-x" id="caClose" aria-label="关闭">×</button></div>
@@ -815,20 +1144,19 @@ select:focus{border-color:#9dbcf7;box-shadow:0 0 0 3px rgba(37,99,235,.12)}
 "· 按钮：登录",
 "· 权限：只有 Cloudflare ADMIN_KEY 或 admin 角色能进；医院工作人员**用 staff.html，不用这个页面**",
 "",
-"=== 登录后 H2 分区（从上到下就是主要标签页） ===",
+"=== 登录后 H2 分区（电脑端左侧导航 / 平板与手机端顶部标签页） ===",
 "【H2: 医院列表】",
 "   · 按钮：刷新、搜索",
 "   · 作用：查看所有租户（医院）的 tenant_id、订阅档位、到期时间、状态（active/expired/disabled）",
-"   · 操作：点击租户行跳转到对应分区并自动填入 tenant_id",
 "",
 "【H2: 患者有效期二维码】",
 "   · 字段：医院（tenant_id，placeholder=如 hosp-demo-001）",
-"   · 按钮：生成患者二维码（可选档位 7 天 / 3 个月 / 365 天）、显示、复制链接、编辑",
+"   · 按钮：生成患者二维码（可选档位 7 天 / 3 个月 / 365 天）、复制链接",
 "   · 关键：同院发新码自动撤销旧码（旧 access token 立即失效）",
 "",
 "【H2: 医院续费二维码】",
 "   · 字段：医院（tenant_id）",
-"   · 按钮：生成续费二维码、模拟扫码支付、确认续期",
+"   · 按钮：生成续费二维码、确认续期",
 "   · 当前状态：模拟续费，未接真实支付；扫码后管理员手动点「确认续期」才生效",
 "",
 "【H2: 旧 Token（兼容）】",
@@ -888,30 +1216,9 @@ select:focus{border-color:#9dbcf7;box-shadow:0 0 0 3px rgba(37,99,235,.12)}
 <script>(function(){
 var HINT=(window.__CA_HINT__||"").trim();
 if(!HINT){return;}
-// 强制显示按钮（防止 iOS Safari fixed 遮挡问题）
-document.getElementById("caBtn")&&document.getElementById("caBtn").removeAttribute("hidden");
-document.getElementById("caBtnTop")&&document.getElementById("caBtnTop").removeAttribute("hidden");
 document.getElementById("caNavBtn")&&document.getElementById("caNavBtn").removeAttribute("hidden");
 var $=function(id){return document.getElementById(id)};
 var navBtn=$("caNavBtn"),panel=$("caPanel"),log=$("caLog"),sug=$("caSug"),txt=$("caInput"),send=$("caSend"),close=$("caClose");
-// 如果 fixed 按钮被 iOS Safari 挤没，就在控制台顶部加一条显眼引导
-function ensureVisible(){
-  // 登录成功后注入"点这里问 AI"横幅
-  var existing=document.getElementById("caAskBanner");
-  if(existing)return;
-  // 等登录后登录卡片消失、主工作区出现再注入
-  var login=document.querySelector(".login-card");
-  if(login && getComputedStyle(login).display!=="none"){setTimeout(ensureVisible,300);return;}
-  var br=document.createElement("div");
-  br.id="caAskBanner";
-  br.style.cssText="position:fixed;top:calc(env(safe-area-inset-top,0px) + 56px);left:50%;transform:translateX(-50%);background:var(--accent);color:#fff;padding:8px 18px;border-radius:999px;box-shadow:0 8px 24px rgba(37,99,235,.35);z-index:7000;font-size:13px;display:flex;align-items:center;gap:10px;cursor:pointer;max-width:94vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
-  br.innerHTML='💡 有问题？点右下角或左上角 <b style="color:#fbbf24">✦</b> 问 AI';
-  br.addEventListener("click",openPanel);
-  document.body.appendChild(br);
-  // 12 秒后自动隐藏（不影响 fixed 按钮常驻）
-  setTimeout(function(){br.style.transition="opacity .5s";br.style.opacity="0";setTimeout(function(){br.remove();},500);},12000);
-}
-setTimeout(ensureVisible,600);
 function openPanel(){panel.classList.toggle("open");if(panel.classList.contains("open")){txt.focus();render();}}
 navBtn&&navBtn.addEventListener("click",openPanel);
 close.addEventListener("click",function(){panel.classList.remove("open");});
