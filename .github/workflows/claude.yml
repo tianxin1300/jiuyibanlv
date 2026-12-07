@@ -20,7 +20,7 @@ jobs:
 
       - name: Start Proxy
         run: |
-          npm install -g @musistudio/claude-code-proxy
+          npm install -g claude-code-proxy
           claude-code-proxy --port 8082 &
           sleep 5
         env:
