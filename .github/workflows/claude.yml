@@ -19,7 +19,9 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Run Opencode
-        uses: sst/opencode/【entity-github¦canonical_name=GitHub】@latest
+        uses: sst/opencode/github@latest
+
+
         with:
           model: openrouter/particle-ai/particle-1:free
         env:
