@@ -554,15 +554,18 @@ tr:last-child td{border-bottom:0}
         </div>
         <div id="cfgMeta" class="cfg-meta-bar">正在读取…</div>
         <div class="bar" id="tenantBar" hidden style="margin-bottom:12px"></div>
+        <div id="cfgReviewBox" hidden style="margin-bottom:14px"></div>
         <pre id="cfgJson" class="json" hidden></pre>
         <div id="cfgEdit" hidden>
           <div id="cfgForm"></div>
           <div class="cfg-save-bar">
             <p id="cfgMsg" class="msg" role="status"></p>
+            <button id="cfgSubmitReview" class="btn ghost" type="button" disabled>提交 R6 医务审核</button>
             <button id="cfgSave" class="btn" type="button" disabled>保存并发布</button>
           </div>
-          <p class="hint">只发布医院公开资料。订阅、合同档位、患者上传设置和系统字段由开发者控制台独占管理；这里不能修改价格套餐、到期日或确认续费。</p>
+          <p class="hint">只发布医院公开资料；系统自动拦截广告法与医疗越界禁用词。订阅、合同档位、患者上传设置和系统字段由开发者控制台独占管理。</p>
         </div>
+        <div id="cfgHistoryBox" hidden style="margin-top:16px"></div>
       </section>
 
       <section class="card wb-sec" id="eventsCard" data-wb-sec="events">
@@ -725,6 +728,9 @@ tr:last-child td{border-bottom:0}
   }
   function isR3() {
     return !!(me && Array.isArray(me.roles) && me.roles.indexOf('R3') >= 0);
+  }
+  function isR6() {
+    return !!(me && Array.isArray(me.roles) && me.roles.indexOf('R6') >= 0);
   }
   function tenantTier(id) {
     var tid = id || tenant;
@@ -935,7 +941,9 @@ tr:last-child td{border-bottom:0}
     return c;
   }
   function markDirty(message) {
-    cfgDirty = true; $('cfgSave').disabled = cfgSaving;
+    cfgDirty = true;
+    $('cfgSave').disabled = cfgSaving;
+    if ($('cfgSubmitReview')) $('cfgSubmitReview').disabled = cfgSaving;
     if (message !== false) setMsg('cfgMsg', message || '有尚未发布的修改。', false);
   }
   function field(path, label, type, wide) {
@@ -1014,9 +1022,112 @@ tr:last-child td{border-bottom:0}
       setMsg('cfgMsg', '图片已上传（' + (d.size / 1024).toFixed(1) + ' KiB）。还需点击“保存并发布”，患者端才会显示。', true);
     }).catch(function (e) { if (selected === tenant && draft === cfgDraft) { setMsg('cfgMsg', e.message || '图片上传失败，草稿未丢失。', false); input.disabled = false; } });
   }
+  var CLIENT_FORBIDDEN_RE = /(包治百病|包治|根治|彻底治愈|百分百治愈|100%治愈|100%有效|药到病除|灵丹妙药|神效|特效药|永不复发|绝不复发|零风险|无任何副作用|绝对安全|国家级|最高级|第一品牌|全网第一|业内第一|保证治愈|保你痊愈|无效退款|可替代医生|代替医生|代替就医)/g;
+  function findClientForbiddenWords(draft) {
+    if (!draft || typeof draft !== 'object') return [];
+    var hits = [], seen = {};
+    function scan(v, label) {
+      if (typeof v !== 'string' || !v.trim()) return;
+      var m = v.match(CLIENT_FORBIDDEN_RE);
+      if (!m) return;
+      m.forEach(function (w) {
+        var k = label + ':' + w;
+        if (!seen[k]) { seen[k] = true; hits.push(label + '「' + w + '」'); }
+      });
+    }
+    scan(draft.n, '医院名称'); scan(draft.w, '欢迎语'); scan(draft.splash, '启动页');
+    (draft.dept || []).forEach(function (d, i) { scan(d, '开放科室#' + (i + 1)); });
+    (draft.dis || []).forEach(function (d, i) { scan(d, '病种#' + (i + 1)); });
+    [['vip', 'VIP权益'], ['ann', '通知科普'], ['pre', '检查前准备']].forEach(function (pair) {
+      (draft[pair[0]] || []).forEach(function (x, i) { if (x) { scan(x.t, pair[1] + '#' + (i + 1)); scan(x.d, pair[1] + '#' + (i + 1)); } });
+    });
+    Object.keys(draft.services || {}).forEach(function (id) {
+      var s = draft.services[id];
+      if (!s) return;
+      scan(s.name, '服务' + id); scan(s.department, '服务' + id); scan(s.price, '服务' + id); scan(s.tag, '服务' + id); scan(s.description, '服务' + id); scan(s.booking_channel, '服务' + id);
+      (s.steps || []).forEach(function (st, i) { if (st) scan(st.text, '服务' + id + '第' + (i + 1) + '步'); });
+    });
+    (draft.act || []).forEach(function (a) {
+      if (!a) return;
+      scan(a.t, '活动'); scan(a.rule, '活动规则'); scan(a.note, '活动说明');
+      (a.items || []).forEach(function (it) { if (it) { scan(it.t, '奖项'); scan(it.d, '奖项说明'); } });
+    });
+    return hits;
+  }
+  function renderReviewAndHistory(pending, history) {
+    var rBox = $('cfgReviewBox'), hBox = $('cfgHistoryBox');
+    if (rBox) {
+      if (pending && pending.catalog) {
+        var isRejected = pending.status === 'rejected';
+        var html = '<div style="padding:12px 14px;border-radius:10px;border:1px solid ' + (isRejected ? '#f3c9c9;background:#fef2f2' : '#c7e3dc;background:#f4fbf8') + '">' +
+          '<div class="bar" style="margin:0 0 6px"><b>' + (isRejected ? 'R6 医务审核已驳回' : '待 R6 医务/法务审核') + '</b>' +
+          '<span class="chip ' + (isRejected ? 'bad' : 'warn') + '">' + (isRejected ? '已驳回' : '待审核') + '</span></div>' +
+          '<p class="sub" style="margin:0 0 8px">提交人：' + esc(pending.submitted_by || '—') + ' · 提交时间：' + fmt(pending.submitted_at) +
+          ' · 版本：<span class="mono">' + esc(pending.catalog.catalog_version || '') + '</span>' +
+          (isRejected && pending.reason ? '<br><span style="color:var(--danger)">驳回原因：' + esc(pending.reason) + '</span>' : '') + '</p>';
+        if (isR6() && !isRejected) {
+          html += '<div class="bar" style="margin:0;gap:8px;justify-content:flex-start">' +
+            '<button class="btn small" type="button" data-r6-decision="approve">R6 审核通过并上线</button>' +
+            '<button class="btn danger-ghost small" type="button" data-r6-decision="reject">驳回修改</button></div>';
+        }
+        html += '</div>';
+        rBox.innerHTML = html;
+        rBox.hidden = false;
+      } else {
+        rBox.innerHTML = '';
+        rBox.hidden = true;
+      }
+    }
+    if (hBox) {
+      var list = Array.isArray(history) ? history : [];
+      if (list.length && (isR3() || isR6())) {
+        hBox.innerHTML = '<details class="cfg-section"><summary>已发布版本历史与回滚（最近 ' + list.length + ' 版）</summary>' +
+          '<div class="cfg-section-body"><div class="tw"><table><thead><tr><th>版本号</th><th>留档时间</th><th>操作人</th><th>审核人</th><th>操作</th></tr></thead><tbody>' +
+          list.map(function (h) {
+            return '<tr><td data-label="版本号" class="mono">' + esc(h.catalog_version) + '</td><td data-label="留档时间">' + fmt(h.saved_at) + '</td><td data-label="操作人">' + esc(h.saved_by || '—') + '</td><td data-label="审核人">' + esc(h.approved_by || '—') + '</td><td data-label="操作"><button class="btn ghost small" type="button" data-cfg-rollback="' + esc(h.catalog_version) + '">回滚到此版本</button></td></tr>';
+          }).join('') +
+          '</tbody></table></div></div></details>';
+        hBox.hidden = false;
+      } else {
+        hBox.innerHTML = '';
+        hBox.hidden = true;
+      }
+    }
+  }
+  function reviewConfig(decision) {
+    if (!isR6() || !tenant) return;
+    var reason = '';
+    if (decision === 'reject') {
+      reason = window.prompt('请输入驳回原因（将展示给 R3 运营人员）：', '科普或项目描述含不合规表述，请按规范修改');
+      if (reason === null) return;
+    }
+    var selected = tenant;
+    api('/api/staff/config/review', { method: 'POST', body: JSON.stringify({ tenant_id: selected, decision: decision, reason: reason }) }).then(function (r) {
+      if (selected !== tenant) return;
+      if (r.status === 401) { showLogin('登录已失效，请重新登录'); return; }
+      if (!r.ok || !r.data || !r.data.ok) { toast((r.data && r.data.msg) || '审核操作失败'); return; }
+      toast(decision === 'approve' ? '审核已通过，新配置已发布上线' : '已驳回待审草稿');
+      loadConfig();
+    }).catch(function () { toast('网络异常，审核操作失败'); });
+  }
+  function rollbackConfig(version) {
+    if ((!isR3() && !isR6()) || !tenant || !version) return;
+    if (!window.confirm('确认回滚医院公开配置至历史版本 ' + version + '？当前线上版本将自动备份进历史。')) return;
+    var selected = tenant;
+    api('/api/staff/config/rollback', { method: 'POST', body: JSON.stringify({ tenant_id: selected, catalog_version: version }) }).then(function (r) {
+      if (selected !== tenant) return;
+      if (r.status === 401) { showLogin('登录已失效，请重新登录'); return; }
+      if (!r.ok || !r.data || !r.data.ok) { toast((r.data && r.data.msg) || '回滚失败'); return; }
+      toast('已回滚至 ' + version);
+      loadConfig();
+    }).catch(function () { toast('网络异常，回滚失败'); });
+  }
   function loadConfig() {
     var selected = tenant;
     $('cfgJson').hidden = true; $('cfgEdit').hidden = true; $('cfgSave').disabled = true;
+    if ($('cfgSubmitReview')) $('cfgSubmitReview').disabled = true;
+    if ($('cfgReviewBox')) { $('cfgReviewBox').hidden = true; $('cfgReviewBox').innerHTML = ''; }
+    if ($('cfgHistoryBox')) { $('cfgHistoryBox').hidden = true; $('cfgHistoryBox').innerHTML = ''; }
     setMsg('cfgMsg', ''); $('cfgMeta').textContent = '正在读取…';
     if (!selected) { $('cfgMeta').textContent = '该账号还没有分配医院。'; return; }
     return api('/api/staff/config?tenant_id=' + encodeURIComponent(selected)).then(function (r) {
@@ -1028,24 +1139,40 @@ tr:last-child td{border-bottom:0}
         (d.valid ? '<span class="chip ok">配置有效</span>' : '<span class="chip bad">请补全后发布</span>') + (d.problem ? '<span class="mono" style="flex-basis:100%;color:var(--danger)">' + esc(d.problem) + '</span>' : '');
       cfgDraft = clientCatalog(d.catalog);
       populateRedeemActivities();
+      renderReviewAndHistory(d.pending, d.history);
       if (isR3()) {
         cfgDirty = false; cfgSaving = false; $('cfgEdit').hidden = false; renderConfig();
       } else { $('cfgJson').textContent = JSON.stringify(d.catalog, null, 2); $('cfgJson').hidden = false; }
     }).catch(function () { if (selected === tenant) $('cfgMeta').textContent = '网络异常，读取失败；当前草稿未被清除。'; });
   }
-  function saveConfig() {
+  function saveConfig(mode) {
     if (!isR3() || !tenant || !cfgDraft || !cfgDirty || cfgSaving) return;
-    var selected = tenant, draft = cfgDraft;
-    cfgSaving = true; $('cfgSave').disabled = true; setMsg('cfgMsg', '正在校验并发布…', true);
-    api('/api/staff/config', { method: 'PUT', body: JSON.stringify({ tenant_id: selected, catalog: draft }) }).then(function (r) {
+    var hits = findClientForbiddenWords(cfgDraft);
+    if (hits.length) {
+      setMsg('cfgMsg', '拦截：检测到医疗/广告法禁用词（' + hits.slice(0, 4).join('、') + '），请修改后再提交。', false);
+      toast('包含禁用词，已拦截发布');
+      return;
+    }
+    var selected = tenant, draft = cfgDraft, isReview = mode === 'submit_review';
+    cfgSaving = true; $('cfgSave').disabled = true; if ($('cfgSubmitReview')) $('cfgSubmitReview').disabled = true;
+    setMsg('cfgMsg', isReview ? '正在校验并提交 R6 审核…' : '正在校验并发布…', true);
+    api('/api/staff/config', { method: 'PUT', body: JSON.stringify({ tenant_id: selected, catalog: draft, ...(isReview ? { mode: 'submit_review' } : {}) }) }).then(function (r) {
       if (selected !== tenant || draft !== cfgDraft) return;
-      cfgSaving = false; $('cfgSave').disabled = false;
+      cfgSaving = false; $('cfgSave').disabled = false; if ($('cfgSubmitReview')) $('cfgSubmitReview').disabled = false;
       if (r.status === 401) { showLogin('登录已失效，请重新登录'); return; }
-      if (!r.ok || !r.data || !r.data.ok) { setMsg('cfgMsg', (r.data && r.data.msg) || '保存发布失败；草稿已保留，请修正后重试。', false); return; }
-      cfgDraft.catalog_version = r.data.catalog_version; cfgDirty = false; $('cfgSave').disabled = true;
-      $('cfgMeta').innerHTML = '<span>医院：<b class="mono">' + esc(selected) + '</b></span><span>版本 <span class="mono">' + esc(r.data.catalog_version) + '</span></span><span class="chip ok">已发布</span>';
-      setMsg('cfgMsg', '已保存并发布，患者端通常在一分钟内更新。', true); toast('医院公开配置已发布');
-    }).catch(function () { if (selected === tenant && draft === cfgDraft) { cfgSaving = false; $('cfgSave').disabled = false; setMsg('cfgMsg', '网络异常，发布失败；草稿已保留。', false); } });
+      if (!r.ok || !r.data || !r.data.ok) { setMsg('cfgMsg', (r.data && r.data.msg) || '保存失败；草稿已保留，请修正后重试。', false); return; }
+      cfgDirty = false; $('cfgSave').disabled = true; if ($('cfgSubmitReview')) $('cfgSubmitReview').disabled = true;
+      if (isReview) {
+        setMsg('cfgMsg', '已提交至 R6 医务/法务审核，审核通过前不会覆盖线上患者端。', true);
+        toast('已提交 R6 审核');
+        loadConfig();
+      } else {
+        cfgDraft.catalog_version = r.data.catalog_version;
+        $('cfgMeta').innerHTML = '<span>医院：<b class="mono">' + esc(selected) + '</b></span><span>版本 <span class="mono">' + esc(r.data.catalog_version) + '</span></span><span class="chip ok">已发布</span>';
+        setMsg('cfgMsg', '已保存并发布，患者端通常在一分钟内更新。', true); toast('医院公开配置已发布');
+        loadConfig();
+      }
+    }).catch(function () { if (selected === tenant && draft === cfgDraft) { cfgSaving = false; $('cfgSave').disabled = false; if ($('cfgSubmitReview')) $('cfgSubmitReview').disabled = false; setMsg('cfgMsg', '网络异常，发布失败；草稿已保留。', false); } });
   }
   function cfgSection(title, body, open) {
     return '<details class="cfg-section"' + (open ? ' open' : '') + '><summary>' + esc(title) + '</summary><div class="cfg-section-body">' + body + '</div></details>';
@@ -1119,6 +1246,7 @@ tr:last-child td{border-bottom:0}
       cfgSection('医院项目与惠民服务（八项字段 + 七步）', '<p class="cfg-note">项目和惠民共用本表单；每项必须有完整八项字段、示例图片和七步，缺项不能发布。最多 100 项。</p>' + services + (serviceIds.length < 100 ? '<button class="btn ghost small" type="button" data-add-service="1">添加服务</button>' : ''), serviceIds.length > 0) +
       cfgSection('惠民互动活动', '<p class="cfg-note">活动必须关联惠民服务。最多 20 个活动，每个活动 2–12 个奖项。</p>' + (benefits.length ? activities + (cfgDraft.act.length < 20 ? '<button class="btn ghost small" type="button" data-add-activity="1">添加惠民活动</button>' : '') : '<p class="cfg-note">请先将至少一个服务设为“惠民服务”，再添加活动。</p>'));
     $('cfgSave').disabled = !cfgDirty || cfgSaving;
+    if ($('cfgSubmitReview')) $('cfgSubmitReview').disabled = !cfgDirty || cfgSaving;
     loadConfigPreviews();
   }
   function updateConfigValue(target) {
@@ -1430,7 +1558,14 @@ tr:last-child td{border-bottom:0}
   $('memberRoles').innerHTML = ROLES.map(function (r) {
     return '<label class="role-option"><input type="checkbox" value="' + r.id + '"><span><b>' + r.id + ' · ' + esc(r.name) + '</b><small>' + r.code + '</small></span></label>';
   }).join('');
-  $('cfgSave').addEventListener('click', saveConfig);
+  $('cfgSave').addEventListener('click', function () { saveConfig('publish'); });
+  if ($('cfgSubmitReview')) $('cfgSubmitReview').addEventListener('click', function () { saveConfig('submit_review'); });
+  $('configCard').addEventListener('click', function (e) {
+    var dec = e.target.closest('[data-r6-decision]');
+    if (dec) { reviewConfig(dec.getAttribute('data-r6-decision')); return; }
+    var rb = e.target.closest('[data-cfg-rollback]');
+    if (rb) { rollbackConfig(rb.getAttribute('data-cfg-rollback')); return; }
+  });
   $('memberForm').addEventListener('submit', function (e) { e.preventDefault(); saveMember(); });
   $('memberRows').addEventListener('click', function (e) {
     var edit = e.target.closest('[data-member-edit]');

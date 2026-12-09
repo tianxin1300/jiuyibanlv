@@ -105,10 +105,14 @@ export async function runCareLlm(env, messages, info, budget, accept, overseasLl
   const safeMessages = redactCareMessages(messages);
   info = info || {}; info.tried = []; info.from = "";
   const deadline = Date.now() + Math.max(1000, Number(budget) || 15000);
-  const hasErnie = !!(String(env.ERNIE_API_KEY || "").trim() && String(env.ERNIE_SECRET_KEY || "").trim());
-  const hasQwen = !!String(env.DASHSCOPE_KEY || "").trim();
+  const domesticOnly = ["1", "true", "yes"].includes(String(env && env.DOMESTIC_LLM_ONLY || "").trim().toLowerCase());
+  const hasErnie = !!(String(env && env.ERNIE_API_KEY || "").trim() && String(env && env.ERNIE_SECRET_KEY || "").trim());
+  const hasQwen = !!String(env && env.DASHSCOPE_KEY || "").trim();
   if (selected === "ernie" && !hasErnie) throw new CareHttpError(503, "尚未配置 ERNIE_API_KEY / ERNIE_SECRET_KEY", "ERNIE_NOT_CONFIGURED");
   if (selected === "qwen" && !hasQwen) throw new CareHttpError(503, "尚未配置 DASHSCOPE_KEY", "DASHSCOPE_NOT_CONFIGURED");
+  if (domesticOnly && !hasErnie && !hasQwen) {
+    throw new CareHttpError(503, "已锁定纯国内大模型模式（DOMESTIC_LLM_ONLY），请配置百度千帆或通义千问密钥", "DOMESTIC_LLM_NOT_CONFIGURED");
+  }
 
   const candidates = selected === "ernie" ? ["ernie"] : selected === "qwen" ? ["qwen"] : [
     ...(hasErnie ? ["ernie"] : []), ...(hasQwen ? ["qwen"] : [])
@@ -129,7 +133,11 @@ export async function runCareLlm(env, messages, info, budget, accept, overseasLl
       info.tried.push((name === "ernie" ? "百度千帆" : "通义千问") + "：" + (error && error.name === "AbortError" ? "请求超时" : "网络连接失败"));
     }
   }
-  if (selected !== "auto" || deadline - Date.now() < 500) return "";
+  if (domesticOnly || hasErnie || hasQwen) {
+    if (domesticOnly) throw new CareHttpError(502, "纯国内大模型暂不可用，已禁止回退至境外模型", "DOMESTIC_LLM_UNAVAILABLE");
+    return "";
+  }
+  if (selected !== "auto" || deadline - Date.now() < 500 || typeof overseasLlm !== "function") return "";
   return overseasLlm(env, safeMessages, info, deadline - Date.now(), accept);
 }
 

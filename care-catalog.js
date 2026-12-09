@@ -285,9 +285,64 @@ export function validateCareCatalog(catalog) {
       return normalized;
     });
   }
+  const forbiddenHits = findCatalogForbiddenHits(out);
+  if (forbiddenHits.length) {
+    const sample = forbiddenHits.slice(0, 5).map((h) => `${h.label}「${h.word}」`).join("、");
+    throw new CareHttpError(422, `内容包含医疗/广告法禁用词（${sample}），请修改后再保存`, "CATALOG_FORBIDDEN_WORDS");
+  }
   normalizeControlFields(catalog, out);
   return out;
 }
+
+const CATALOG_FORBIDDEN_RE = /(包治百病|包治|根治|彻底治愈|百分百治愈|100%治愈|100%有效|药到病除|灵丹妙药|神效|特效药|永不复发|绝不复发|零风险|无任何副作用|绝对安全|国家级|最高级|第一品牌|全网第一|业内第一|保证治愈|保你痊愈|无效退款|可替代医生|代替医生|代替就医)/g;
+
+export function findCatalogForbiddenHits(catalog) {
+  if (!plainObject(catalog)) return [];
+  const texts = [];
+  const push = (v, label) => { if (typeof v === "string" && v.trim()) texts.push({ label, text: v }); };
+  push(catalog.n, "医院名称");
+  push(catalog.w, "欢迎语");
+  push(catalog.splash, "启动页一句话");
+  if (Array.isArray(catalog.dept)) catalog.dept.forEach((d, i) => push(d, `开放科室第${i + 1}项`));
+  if (Array.isArray(catalog.dis)) catalog.dis.forEach((d, i) => push(d, `病种范围第${i + 1}项`));
+  for (const [k, label] of [["vip", "VIP权益"], ["ann", "通知与科普"], ["pre", "检查前准备"]]) {
+    if (Array.isArray(catalog[k])) catalog[k].forEach((x, i) => { if (plainObject(x)) { push(x.t, `${label}第${i + 1}条标题`); push(x.d, `${label}第${i + 1}条说明`); } });
+  }
+  if (plainObject(catalog.services)) {
+    for (const [id, svc] of Object.entries(catalog.services)) {
+      if (!plainObject(svc)) continue;
+      push(svc.name, `服务${id}名称`);
+      push(svc.department, `服务${id}科室`);
+      push(svc.price, `服务${id}价格`);
+      push(svc.tag, `服务${id}标签`);
+      push(svc.description, `服务${id}简介`);
+      push(svc.booking_channel, `服务${id}预约渠道`);
+      if (Array.isArray(svc.steps)) {
+        svc.steps.forEach((st, i) => { if (plainObject(st)) push(st.text, `服务${id}第${i + 1}步`); });
+      }
+    }
+  }
+  if (Array.isArray(catalog.act)) {
+    catalog.act.forEach((a) => {
+      if (!plainObject(a)) return;
+      push(a.t, `活动${a.id || ""}名称`);
+      push(a.rule, `活动${a.id || ""}规则`);
+      push(a.note, `活动${a.id || ""}说明`);
+      if (Array.isArray(a.items)) a.items.forEach((it) => { if (plainObject(it)) { push(it.t, `活动奖项`); push(it.d, `活动奖项说明`); } });
+    });
+  }
+  const hits = [], seen = new Set();
+  for (const item of texts) {
+    const matches = item.text.match(CATALOG_FORBIDDEN_RE);
+    if (!matches) continue;
+    for (const word of matches) {
+      const key = item.label + ":" + word;
+      if (!seen.has(key)) { seen.add(key); hits.push({ label: item.label, word }); }
+    }
+  }
+  return hits;
+}
+
 
 export async function loadCareCatalog(env, tenantId) {
   if (!env.KV) throw new CareHttpError(503, "KV 没有绑定，无法读取服务目录", "KV_NOT_BOUND");

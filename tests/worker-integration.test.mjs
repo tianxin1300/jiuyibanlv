@@ -350,4 +350,5 @@ test("前后端分离只维护一个公开后端地址，可切换阿里云或�
   const sw = await read("frontend/sw.js");
   assert.ok(sw.includes("companion-sw-2026.11.41"));
   assert.ok(!sw.includes("deploy-config.js"));
+  assert.match(sw, /staff\|console\|preview/);
 });

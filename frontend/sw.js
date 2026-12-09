@@ -6,6 +6,7 @@ self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Pr
 self.addEventListener('fetch', e => {
     const r = e.request, u = new URL(r.url);
     if (r.method !== 'GET' || u.origin !== self.origin) return;
+    if (/\/(staff|console|preview)(\.html)?$/i.test(u.pathname)) return;
     const isImg = /\/img\/[A-Za-z0-9_-]+\/[A-Za-z0-9_.-]+\.(jpg|jpeg|png|webp)$/i.test(u.pathname), isCfg = /\/config\/[^/]+\.json$/.test(u.pathname), isPage = r.mode === 'navigate' || /\/index\.html$/.test(u.pathname);
     if (!isCfg && !isPage && !isImg) return;
     if (isImg) {

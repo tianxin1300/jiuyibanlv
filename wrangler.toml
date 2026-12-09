@@ -38,6 +38,7 @@ crons = ["0 16 * * *"]
 # 环境标记：测试清除接口只在 APP_ENV=test 时可用，避免误清生产数据。
 [vars]
 APP_ENV = "production"
+DOMESTIC_LLM_ONLY = "1"
 
 # 测试/生产隔离（建议）：在 Cloudflare 另建 test 环境的 Worker、KV、R2、DO 和 Secrets 后，
 # 取消下面注释并填入真实资源 ID。不要复用生产 KV。

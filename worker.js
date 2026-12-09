@@ -390,14 +390,27 @@ async function newToken(env, user) {
 // ---- 开发者控制台（唯一管理员）----
 // 管理员密钥只从 Cloudflare Secret 读取（ADMIN_KEY），不写代码、不写 KV、不写 wrangler.toml。
 const ADMIN_FAIL_MAX = 5, ADMIN_LOCK_SEC = 600, ADMIN_SESSION_SEC = 2 * 3600;
-async function adminListAll(env, prefix, max) {
+async function adminListAll(env, prefix, max = 50000) {
+  const limit = Number.isFinite(Number(max)) && Number(max) > 0 ? Number(max) : 50000;
   const out = []; let cursor;
   do {
     const r = await env.KV.list({ prefix, cursor, limit: 1000 });
     out.push(...(r.keys || []));
     cursor = r.list_complete ? null : r.cursor;
-  } while (cursor && out.length < max);
-  return out.slice(0, max);
+  } while (cursor && out.length < limit);
+  return out.slice(0, limit);
+}
+async function kvGetBatch(env, keys, type = "json", chunkSize = 25) {
+  const out = new Array(keys.length);
+  for (let i = 0; i < keys.length; i += chunkSize) {
+    const slice = keys.slice(i, i + chunkSize);
+    const results = await Promise.all(slice.map((k) => {
+      const name = typeof k === "string" ? k : k.name;
+      return type ? env.KV.get(name, type).catch(() => null) : env.KV.get(name).catch(() => null);
+    }));
+    for (let j = 0; j < results.length; j++) out[i + j] = results[j];
+  }
+  return out;
 }
 async function adminSessionUser(env, request, bodyToken) {
   if (!env.KV) return null;
@@ -793,25 +806,46 @@ async function careEventSave(env, tenantId, events) {
   }
   return { accepted, rejected, skipped };
 }
+async function careEventWithdraw(env, tenantId, deviceId, eventIds) {
+  const cleanDev = /^[a-f0-9]{16}$/.test(String(deviceId || "")) ? String(deviceId) : "";
+  if (!cleanDev) return { deleted: 0, scanned: 0, error: "INVALID_DEVICE" };
+  const idSet = Array.isArray(eventIds) && eventIds.length
+    ? new Set(eventIds.map((x) => String(x || "").trim()).filter((x) => /^[A-Za-z0-9-]{8,64}$/.test(x)).slice(0, 100))
+    : null;
+  const keys = await adminListAll(env, "ev:" + tenantId + ":", 50000);
+  const recs = await kvGetBatch(env, keys, "json");
+  const toDelete = [];
+  for (let i = 0; i < keys.length; i++) {
+    const rec = recs[i];
+    if (!rec || rec.device_id !== cleanDev) continue;
+    if (idSet && !idSet.has(rec.id)) continue;
+    toDelete.push({ key: keys[i].name, id: rec.id });
+  }
+  for (let i = 0; i < toDelete.length; i += 25) {
+    const slice = toDelete.slice(i, i + 25);
+    await Promise.all(slice.flatMap((item) => [
+      env.KV.delete(item.key).catch(() => {}),
+      env.KV.delete("evid:" + tenantId + ":" + item.id).catch(() => {})
+    ]));
+  }
+  return { deleted: toDelete.length, scanned: keys.length };
+}
 async function careEventRecent(env, tenantId, limit) {
   const n = Math.max(1, Math.min(300, Number(limit) || 300));
-  const keys = await adminListAll(env, "ev:" + tenantId + ":", 5000);
+  const keys = await adminListAll(env, "ev:" + tenantId + ":", 50000);
   const picked = keys.slice(-n).reverse();
-  const rows = [];
-  for (const key of picked) {
-    const rec = await env.KV.get(key.name, "json").catch(() => null);
-    if (rec) rows.push(rec);
-  }
-  return rows;
+  const recs = await kvGetBatch(env, picked, "json");
+  return recs.filter(Boolean);
 }
 async function careEventMonthly(env, tenantId, month) {
   const m = CARE_DATE_RE.test(month + "-01") ? month : "";
   if (!m) return null;
-  const keys = await adminListAll(env, "ev:" + tenantId + ":" + m + ":", 5000);
+  const maxScan = 50000;
+  const keys = await adminListAll(env, "ev:" + tenantId + ":" + m + ":", maxScan);
+  const recs = await kvGetBatch(env, keys, "json");
   const days = {}, kinds = {}, activities = {}, prizes = {};
   let total = 0, named = 0;
-  for (const key of keys) {
-    const rec = await env.KV.get(key.name, "json").catch(() => null);
+  for (const rec of recs) {
     if (!rec) continue;
     total++;
     const day = String(rec.occurred_at || "").slice(0, 10);
@@ -821,7 +855,7 @@ async function careEventMonthly(env, tenantId, month) {
     if (rec.prize) prizes[rec.prize] = (prizes[rec.prize] || 0) + 1;
     if (rec.patient_name) named++;
   }
-  return { tenant_id: tenantId, month: m, total, named, anonymous: total - named, days, kinds, activities, prizes };
+  return { tenant_id: tenantId, month: m, total, named, anonymous: total - named, days, kinds, activities, prizes, truncated: keys.length >= maxScan };
 }
 // ---- 医疗摘要：只接受前端已脱敏文本，AES-GCM 加密后落 KV ----
 const MEDICAL_SUMMARY_MAX = 300;
@@ -867,16 +901,19 @@ function backupKeyBelongsTo(key, value, tenantId) {
 }
 async function medicalBackupCreate(env, tenantId, id) {
   const store = {};
+  const maxPerPrefix = 50000;
+  let truncated = false;
   for (const prefix of BACKUP_PREFIXES) {
-    // 事件量最大，只备份当月最近 800 条，避免每日备份拖垮 Cron。
     // access:/renew: 的租户写在值里，必须按全前缀列出后再过滤。
+    // ev: 的键结构为 ev:{tenantId}:{yyyy-mm}:...，按前缀 + tenantId（或全前缀）完整扫描不静默截断。
     const embedsTenant = prefix !== "access:" && prefix !== "renew:";
-    const p = prefix === "ev:" ? prefix + new Date().toISOString().slice(0, 7) + ":" : (embedsTenant ? prefix + (tenantId || "") : prefix);
-    const max = prefix === "ev:" || prefix === "evid:" ? 800 : 3000;
-    const keys = await adminListAll(env, p, max);
-    for (const key of keys) {
-      if (store[key.name]) continue;
-      const value = await env.KV.get(key.name);
+    const p = embedsTenant ? prefix + (tenantId || "") : prefix;
+    const keys = await adminListAll(env, p, maxPerPrefix);
+    if (keys.length >= maxPerPrefix) truncated = true;
+    const missing = keys.filter((k) => !store[k.name]);
+    const values = await kvGetBatch(env, missing, null);
+    for (let i = 0; i < missing.length; i++) {
+      const key = missing[i], value = values[i];
       if (value == null) continue;
       if (!backupKeyBelongsTo(key.name, value, tenantId)) continue;
       store[key.name] = value;
@@ -885,7 +922,7 @@ async function medicalBackupCreate(env, tenantId, id) {
   const snap = { id, tenant_id: tenantId || "", created_at: Date.now(), env: String(env.APP_ENV || "production"), keys: store };
   const raw = JSON.stringify(snap);
   if (raw.length > 20 * 1024 * 1024) throw new Error("BACKUP_TOO_LARGE");
-  const meta = { id, tenant_id: snap.tenant_id, created_at: snap.created_at, env: snap.env, count: Object.keys(store).length, bytes: raw.length };
+  const meta = { id, tenant_id: snap.tenant_id, created_at: snap.created_at, env: snap.env, count: Object.keys(store).length, bytes: raw.length, truncated };
   const path = "medical-backups/" + snap.env + "/" + (tenantId || "all") + "/snapshots/" + id + ".json";
   if (env.CARE_ASSETS) { try { await env.CARE_ASSETS.put(path, raw, { httpMetadata: { contentType: "application/json" } }); } catch (e) { } }
   await env.KV.put("backup:" + id, raw, { expirationTtl: 90 * 86400 });
@@ -905,7 +942,7 @@ async function medicalBackupRestore(env, backupId, tenantId) {
   try { snap = JSON.parse(raw); } catch (e) { return null; }
   const preId = "pre-restore-" + (tenantId || "all") + "-" + Date.now();
   await medicalBackupCreate(env, tenantId, preId);
-  const tombKeys = await adminListAll(env, "tombstone:" + tenantId + ":", 2000);
+  const tombKeys = await adminListAll(env, "tombstone:" + tenantId + ":", 50000);
   const dead = new Set(tombKeys.map((k) => k.name.slice(("tombstone:" + tenantId + ":").length)));
   let restored = 0;
   for (const [key, value] of Object.entries(snap.keys || {})) {
@@ -919,14 +956,20 @@ async function medicalBackupRestore(env, backupId, tenantId) {
 async function careTenantPurge(env, tenantId) {
   let removed = 0;
   for (const prefix of BACKUP_PREFIXES) {
-    const keys = await adminListAll(env, prefix, 3000);
-    for (const key of keys) {
-      const value = await env.KV.get(key.name);
+    const embedsTenant = prefix !== "access:" && prefix !== "renew:";
+    const keys = await adminListAll(env, embedsTenant ? prefix + tenantId : prefix, 50000);
+    const values = await kvGetBatch(env, keys, null);
+    const delKeys = [];
+    for (let i = 0; i < keys.length; i++) {
+      const value = values[i];
       if (value == null) continue;
-      if (!backupKeyBelongsTo(key.name, value, tenantId)) continue;
-      await env.KV.delete(key.name);
-      removed++;
+      if (!backupKeyBelongsTo(keys[i].name, value, tenantId)) continue;
+      delKeys.push(keys[i].name);
     }
+    for (let i = 0; i < delKeys.length; i += 25) {
+      await Promise.all(delKeys.slice(i, i + 25).map((k) => env.KV.delete(k).catch(() => {})));
+    }
+    removed += delKeys.length;
   }
   if (env.CARE_ASSETS) {
     try {
@@ -6856,6 +6899,22 @@ async function handle(request, env, ctx) {
       const out = await careEventSave(env, tenantId, b.events);
       return json({ ok: true, tenant_id: tenantId, ...out, server_time: Date.now() });
     }
+    if ((path === "/api/public/events" && request.method === "DELETE") || (path === "/api/public/events/withdraw" && request.method === "POST")) {
+      const b = await request.json().catch(() => null);
+      if (!b || typeof b !== "object" || Array.isArray(b)) return json({ ok: false, code: "INVALID_JSON", msg: "请求必须是 JSON 对象" }, 400);
+      let tenantId;
+      try { tenantId = careTenantId(b.tenant_id || url.searchParams.get("tenant_id")); }
+      catch (e) { return json({ ok: false, code: "INVALID_TENANT", msg: "医院租户 ID 格式不正确" }, 422); }
+      const access = await carePatientAccess(env, b.access || url.searchParams.get("access"), tenantId);
+      if (access.error) return access.error;
+      const ip = request.headers.get("CF-Connecting-IP") || "0";
+      if (!(await rlOk(env, "care-ev:" + ip, 120))) return json({ ok: false, code: "RATE_LIMITED", msg: "操作太频繁，请稍后再试" }, 429);
+      await rlHit(env, "care-ev:" + ip, 120);
+      const out = await careEventWithdraw(env, tenantId, b.device_id, b.event_ids);
+      if (out.error === "INVALID_DEVICE") return json({ ok: false, code: "INVALID_DEVICE", msg: "缺少有效的设备标识，无法核验撤回权限" }, 422);
+      await adminAudit(env, "events-withdraw", tenantId + " dev:" + String(b.device_id || "").slice(0, 8) + " 删除:" + out.deleted, ip);
+      return json({ ok: true, tenant_id: tenantId, deleted: out.deleted, server_time: Date.now() });
+    }
 
     if (path === "/api/public/access" && request.method === "GET") {
       const token = billingToken(url.searchParams.get("token"));
@@ -6990,7 +7049,12 @@ async function handle(request, env, ctx) {
       let valid = true, problem = "", normalized = catalog;
       try { normalized = validateCareCatalog(catalog); }
       catch (e) { valid = false; problem = String(e && e.message || e); }
-      return json({ ok: true, tenant_id: tenantId, valid, problem, catalog: normalized });
+      const pending = await env.KV.get("care:catalog_pending:" + tenantId, "json").catch(() => null);
+      const historyRaw = await env.KV.get("care:catalog_history:" + tenantId, "json").catch(() => null);
+      const history = Array.isArray(historyRaw)
+        ? historyRaw.map((h) => ({ catalog_version: h.catalog_version, saved_at: h.saved_at, saved_by: h.saved_by || "", approved_by: h.approved_by || "" }))
+        : [];
+      return json({ ok: true, tenant_id: tenantId, valid, problem, catalog: normalized, pending: pending || null, history });
     }
     if (path === "/api/staff/config" && request.method === "PUT") {
       const ctxStaff = await staffContext(env, request, url);
@@ -7017,10 +7081,100 @@ async function handle(request, env, ctx) {
       }
       let normalized;
       try { normalized = validateCareCatalog(merged); }
-      catch (e) { return json({ ok: false, code: "INVALID_CATALOG", msg: String(e && e.message || e) }, 422); }
+      catch (e) { return json({ ok: false, code: (e && e.code === "CATALOG_FORBIDDEN_WORDS") ? "CATALOG_FORBIDDEN_WORDS" : "INVALID_CATALOG", msg: String(e && e.message || e) }, 422); }
+      const ip = request.headers.get("CF-Connecting-IP") || "0";
+      if (String(b.mode || "") === "submit_review") {
+        const pendingRec = { status: "pending", submitted_at: Date.now(), submitted_by: ctxStaff.username, catalog: normalized };
+        await env.KV.put("care:catalog_pending:" + tenantId, JSON.stringify(pendingRec));
+        await adminAudit(env, "staff-config-submit-review", tenantId + " 提交人:" + ctxStaff.username + " 待审版本:" + normalized.catalog_version, ip);
+        return json({ ok: true, tenant_id: tenantId, mode: "submit_review", status: "pending", catalog_version: normalized.catalog_version });
+      }
+      if (current && current.catalog_version) {
+        const historyRaw = await env.KV.get("care:catalog_history:" + tenantId, "json").catch(() => null);
+        const history = Array.isArray(historyRaw) ? historyRaw : [];
+        const nextHistory = [{ catalog_version: current.catalog_version, saved_at: Date.now(), saved_by: ctxStaff.username, approved_by: "", catalog: current }, ...history].slice(0, 10);
+        await env.KV.put("care:catalog_history:" + tenantId, JSON.stringify(nextHistory)).catch(() => {});
+      }
       await env.KV.put("care:catalog:" + tenantId, JSON.stringify(normalized));
-      await adminAudit(env, "staff-config-save", tenantId + " 操作人:" + ctxStaff.username + " 版本:" + normalized.catalog_version, request.headers.get("CF-Connecting-IP") || "0");
+      await env.KV.delete("care:catalog_pending:" + tenantId).catch(() => {});
+      await adminAudit(env, "staff-config-save", tenantId + " 操作人:" + ctxStaff.username + " 版本:" + normalized.catalog_version, ip);
       return json({ ok: true, tenant_id: tenantId, catalog_version: normalized.catalog_version });
+    }
+    if (path === "/api/staff/config/review" && request.method === "POST") {
+      const ctxStaff = await staffContext(env, request, url);
+      if (ctxStaff.error) return ctxStaff.error;
+      if (!ctxStaff.roles.includes("R6")) return json({ ok: false, code: "STAFF_ROLE_FORBIDDEN", msg: "只有 R6 医务/法务审核岗位可以审批发布" }, 403);
+      const b = await request.json().catch(() => ({})), selected = staffTenant(ctxStaff, b.tenant_id);
+      if (selected.error) return selected.error;
+      const tenantId = selected.tenantId, decision = String(b.decision || "").trim().toLowerCase();
+      if (decision !== "approve" && decision !== "reject") return json({ ok: false, code: "INVALID_DECISION", msg: "审核决定只能是 approve 或 reject" }, 422);
+      const pending = await env.KV.get("care:catalog_pending:" + tenantId, "json").catch(() => null);
+      if (!pending || !pending.catalog) return json({ ok: false, code: "NO_PENDING_REVIEW", msg: "当前没有待审核的配置草稿" }, 404);
+      const ip = request.headers.get("CF-Connecting-IP") || "0";
+      if (decision === "reject") {
+        const reason = String(b.reason || "").trim().slice(0, 300) || "审核未通过，请按医务/广告法规范修改";
+        await env.KV.put("care:catalog_pending:" + tenantId, JSON.stringify({ ...pending, status: "rejected", reason, reviewed_at: Date.now(), reviewed_by: ctxStaff.username }));
+        await adminAudit(env, "staff-config-reject", tenantId + " 审核人:" + ctxStaff.username + " 原因:" + reason, ip);
+        return json({ ok: true, tenant_id: tenantId, status: "rejected", reason });
+      }
+      const current = await env.KV.get("care:catalog:" + tenantId, "json").catch(() => null);
+      const candidate = { ...pending.catalog, catalog_version: "r6-" + Date.now().toString(36) + "-" + rand(4) };
+      for (const key of CARE_CONTROL_FIELDS) {
+        if (current && Object.prototype.hasOwnProperty.call(current, key)) candidate[key] = current[key];
+        else delete candidate[key];
+      }
+      if (!Object.prototype.hasOwnProperty.call(candidate, "tier")) {
+        const sub = await env.KV.get("sub:" + tenantId, "json").catch(() => null);
+        const subTier = parseExplicitCareTier(sub && sub.tier);
+        if (subTier) candidate.tier = subTier;
+      }
+      let normalized;
+      try { normalized = validateCareCatalog(candidate); }
+      catch (e) { return json({ ok: false, code: (e && e.code === "CATALOG_FORBIDDEN_WORDS") ? "CATALOG_FORBIDDEN_WORDS" : "INVALID_CATALOG", msg: String(e && e.message || e) }, 422); }
+      if (current && current.catalog_version) {
+        const historyRaw = await env.KV.get("care:catalog_history:" + tenantId, "json").catch(() => null);
+        const history = Array.isArray(historyRaw) ? historyRaw : [];
+        const nextHistory = [{ catalog_version: current.catalog_version, saved_at: Date.now(), saved_by: pending.submitted_by || "", approved_by: ctxStaff.username, catalog: current }, ...history].slice(0, 10);
+        await env.KV.put("care:catalog_history:" + tenantId, JSON.stringify(nextHistory)).catch(() => {});
+      }
+      await env.KV.put("care:catalog:" + tenantId, JSON.stringify(normalized));
+      await env.KV.delete("care:catalog_pending:" + tenantId).catch(() => {});
+      await adminAudit(env, "staff-config-approve", tenantId + " 审核人:" + ctxStaff.username + " 版本:" + normalized.catalog_version, ip);
+      return json({ ok: true, tenant_id: tenantId, status: "approved", catalog_version: normalized.catalog_version });
+    }
+    if (path === "/api/staff/config/rollback" && request.method === "POST") {
+      const ctxStaff = await staffContext(env, request, url);
+      if (ctxStaff.error) return ctxStaff.error;
+      if (!ctxStaff.roles.includes("R3") && !ctxStaff.roles.includes("R6")) return json({ ok: false, code: "STAFF_ROLE_FORBIDDEN", msg: "只有 R3 或 R6 岗位可以回滚医院配置" }, 403);
+      const b = await request.json().catch(() => ({})), selected = staffTenant(ctxStaff, b.tenant_id);
+      if (selected.error) return selected.error;
+      const tenantId = selected.tenantId, targetVersion = String(b.catalog_version || "").trim();
+      if (!targetVersion) return json({ ok: false, code: "VERSION_REQUIRED", msg: "请指定要回滚的历史版本号" }, 422);
+      const historyRaw = await env.KV.get("care:catalog_history:" + tenantId, "json").catch(() => null);
+      const history = Array.isArray(historyRaw) ? historyRaw : [];
+      const found = history.find((h) => h && h.catalog_version === targetVersion && h.catalog);
+      if (!found) return json({ ok: false, code: "VERSION_NOT_FOUND", msg: "未找到该历史版本快照" }, 404);
+      const current = await env.KV.get("care:catalog:" + tenantId, "json").catch(() => null);
+      const restored = { ...found.catalog, catalog_version: "rb-" + Date.now().toString(36) + "-" + rand(4) };
+      for (const key of CARE_CONTROL_FIELDS) {
+        if (current && Object.prototype.hasOwnProperty.call(current, key)) restored[key] = current[key];
+        else delete restored[key];
+      }
+      if (!Object.prototype.hasOwnProperty.call(restored, "tier")) {
+        const sub = await env.KV.get("sub:" + tenantId, "json").catch(() => null);
+        const subTier = parseExplicitCareTier(sub && sub.tier);
+        if (subTier) restored.tier = subTier;
+      }
+      let normalized;
+      try { normalized = validateCareCatalog(restored); }
+      catch (e) { return json({ ok: false, code: (e && e.code === "CATALOG_FORBIDDEN_WORDS") ? "CATALOG_FORBIDDEN_WORDS" : "INVALID_CATALOG", msg: String(e && e.message || e) }, 422); }
+      if (current && current.catalog_version) {
+        const nextHistory = [{ catalog_version: current.catalog_version, saved_at: Date.now(), saved_by: ctxStaff.username, approved_by: "", catalog: current }, ...history].slice(0, 10);
+        await env.KV.put("care:catalog_history:" + tenantId, JSON.stringify(nextHistory)).catch(() => {});
+      }
+      await env.KV.put("care:catalog:" + tenantId, JSON.stringify(normalized));
+      await adminAudit(env, "staff-config-rollback", tenantId + " 操作人:" + ctxStaff.username + " 回滚自:" + targetVersion + " 新版本:" + normalized.catalog_version, request.headers.get("CF-Connecting-IP") || "0");
+      return json({ ok: true, tenant_id: tenantId, rolled_back_from: targetVersion, catalog_version: normalized.catalog_version });
     }
     if (path === "/api/staff/members" && (request.method === "GET" || request.method === "POST")) {
       const ctxStaff = await staffContext(env, request, url);

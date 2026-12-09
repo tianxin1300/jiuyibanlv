@@ -673,4 +673,177 @@ test("R5 前台核销：前台人员登记核销并入账，其他无权限角�
   assert.equal(found.phone_tail, "8899");
 });
 
+test("医疗/广告法禁用词硬拦截，但放行合规免责声明", async () => {
+  const env = careEnv();
+  await seedStaff(env, ["R3"], "tenant1", "carol");
+
+  const safeCatalog = makeCatalog("safe-v1");
+  safeCatalog.w = "本工具不替代医生诊断，不承诺检查结果";
+  const okRes = await call(env, "/api/staff/config", {
+    method: "PUT", token: "carol-token", body: { tenant_id: "tenant1", catalog: safeCatalog }
+  });
+  assert.equal(okRes.status, 200);
+
+  for (const [field, value] of [
+    ["w", "本院疗法包治百病，绝对安全"],
+    ["ann", [{ t: "新项目", d: "100%治愈，可替代医生做判断", date: "2026-11-23" }]],
+    ["tag", "特效药"]
+  ]) {
+    const badCatalog = makeCatalog("bad-v1");
+    if (field === "tag") badCatalog.services.svcA.tag = value;
+    else badCatalog[field] = value;
+    const res = await call(env, "/api/staff/config", {
+      method: "PUT", token: "carol-token", body: { tenant_id: "tenant1", catalog: badCatalog }
+    });
+    assert.equal(res.status, 422, `${field} 包含禁用词应被拦截`);
+    const body = await res.json();
+    assert.equal(body.code, "CATALOG_FORBIDDEN_WORDS");
+  }
+});
+
+test("R3 提交审核 → R6 驳回/批准 → 历史版本回滚与控制字段保护", async () => {
+  const initial = makeCatalog("init-v1");
+  initial.tier = "up";
+  initial.n = "初始医院";
+  const env = { ...careEnv(initial), ADMIN_KEY: ADMIN };
+  const admin = await adminLogin(env, "10.1.0.15");
+  const access = await createAccess(env, admin, "year", "tenant1");
+  await seedStaff(env, ["R3"], "tenant1", "r3user");
+  await seedStaff(env, ["R6"], "tenant1", "r6user");
+
+  // 1) R3 提交待审草稿，不直接覆盖线上版本
+  const draft1 = makeCatalog("draft-1");
+  draft1.n = "待审新院名";
+  draft1.tier = "basic"; // 试图篡改控制字段，应被忽略
+  const sub1 = await call(env, "/api/staff/config", {
+    method: "PUT", token: "r3user-token", body: { tenant_id: "tenant1", catalog: draft1, mode: "submit_review" }
+  });
+  assert.equal(sub1.status, 200);
+  const sub1Body = await sub1.json();
+  assert.equal(sub1Body.status, "pending");
+
+  const pubBeforeApprove = await (await call(env, `/api/public/access?tenant_id=tenant1&token=${access.id}`)).json();
+  assert.equal(pubBeforeApprove.config.n, "初始医院");
+
+  // 2) R3 无权自审自批
+  const selfApprove = await call(env, "/api/staff/config/review", {
+    method: "POST", token: "r3user-token", body: { tenant_id: "tenant1", decision: "approve" }
+  });
+  assert.equal(selfApprove.status, 403);
+
+  // 3) R6 驳回并写明原因
+  const rej = await call(env, "/api/staff/config/review", {
+    method: "POST", token: "r6user-token", body: { tenant_id: "tenant1", decision: "reject", reason: "请补充挂号时间说明" }
+  });
+  assert.equal(rej.status, 200);
+  assert.equal((await rej.json()).status, "rejected");
+  const cfgRejected = await (await call(env, "/api/staff/config?tenant_id=tenant1", { token: "r3user-token" })).json();
+  assert.equal(cfgRejected.pending.status, "rejected");
+  assert.equal(cfgRejected.pending.reason, "请补充挂号时间说明");
+
+  // 4) R3 重新提交并由 R6 审批上线，保留原 tier 且旧版本进入历史
+  const draft2 = makeCatalog("draft-2");
+  draft2.n = "审核通过院名";
+  await call(env, "/api/staff/config", {
+    method: "PUT", token: "r3user-token", body: { tenant_id: "tenant1", catalog: draft2, mode: "submit_review" }
+  });
+  const app = await call(env, "/api/staff/config/review", {
+    method: "POST", token: "r6user-token", body: { tenant_id: "tenant1", decision: "approve" }
+  });
+  assert.equal(app.status, 200);
+  const appBody = await app.json();
+  assert.equal(appBody.status, "approved");
+  assert.match(appBody.catalog_version, /^r6-/);
+
+  const pubAfterApprove = await (await call(env, `/api/public/access?tenant_id=tenant1&token=${access.id}`)).json();
+  assert.equal(pubAfterApprove.config.n, "审核通过院名");
+  assert.equal(pubAfterApprove.config.tier, "up");
+
+  const cfgHistory = await (await call(env, "/api/staff/config?tenant_id=tenant1", { token: "r6user-token" })).json();
+  assert.equal(cfgHistory.pending, null);
+  assert.equal(cfgHistory.history.length, 1);
+  assert.equal(cfgHistory.history[0].catalog_version, "init-v1");
+
+  // 5) 回滚到 init-v1，线上恢复旧名称且保留控制字段
+  const rb = await call(env, "/api/staff/config/rollback", {
+    method: "POST", token: "r6user-token", body: { tenant_id: "tenant1", catalog_version: "init-v1" }
+  });
+  assert.equal(rb.status, 200);
+  const rbBody = await rb.json();
+  assert.match(rbBody.catalog_version, /^rb-/);
+  const pubAfterRollback = await (await call(env, `/api/public/access?tenant_id=tenant1&token=${access.id}`)).json();
+  assert.equal(pubAfterRollback.config.n, "初始医院");
+  assert.equal(pubAfterRollback.config.tier, "up");
+});
+
+test("患者撤回已上传事件按 device_id 精准删除且备份完整包含 ev: 前缀无 800 条截断", async () => {
+  const env = { ...careEnv(), ADMIN_KEY: ADMIN };
+  const admin = await adminLogin(env, "10.1.0.21");
+  const access = await createAccess(env, admin, "year", "tenant1");
+  await seedStaff(env, ["R3"], "tenant1", "carol");
+
+  const devA = "aaaa1111bbbb2222";
+  const devB = "cccc3333dddd4444";
+  const nowIso = new Date().toISOString();
+
+  const uploadRes = await call(env, "/api/public/events", {
+    method: "POST",
+    body: {
+      tenant_id: "tenant1",
+      access: access.id,
+      events: [
+        { id: "ev-devA-001", device_id: devA, kind: "followup", activity: "复诊", occurred_at: nowIso, patient_name: "甲" },
+        { id: "ev-devA-002", device_id: devA, kind: "journey", activity: "检验", occurred_at: nowIso },
+        { id: "ev-devB-001", device_id: devB, kind: "followup", activity: "复诊", occurred_at: nowIso, patient_name: "乙" }
+      ]
+    }
+  });
+  assert.equal(uploadRes.status, 200);
+
+  // 缺少合法 device_id 时拒绝撤回
+  const badWithdraw = await call(env, "/api/public/events/withdraw", {
+    method: "POST", body: { tenant_id: "tenant1", access: access.id, device_id: "bad" }
+  });
+  assert.equal(badWithdraw.status, 422);
+  assert.equal((await badWithdraw.json()).code, "INVALID_DEVICE");
+
+  // 按 event_ids + device_id 精确删除其中 1 条
+  const partWithdraw = await call(env, "/api/public/events", {
+    method: "DELETE", body: { tenant_id: "tenant1", access: access.id, device_id: devA, event_ids: ["ev-devA-001"] }
+  });
+  assert.equal(partWithdraw.status, 200);
+  assert.equal((await partWithdraw.json()).deleted, 1);
+
+  // 全量撤回 devA 剩余 1 条，不影响 devB
+  const allWithdraw = await call(env, "/api/public/events/withdraw", {
+    method: "POST", body: { tenant_id: "tenant1", access: access.id, device_id: devA }
+  });
+  assert.equal(allWithdraw.status, 200);
+  assert.equal((await allWithdraw.json()).deleted, 1);
+
+  const afterWithdraw = await (await call(env, "/api/staff/events?tenant_id=tenant1", { token: "carol-token" })).json();
+  assert.equal(afterWithdraw.rows.length, 1);
+  assert.equal(afterWithdraw.rows[0].id, "ev-devB-001");
+
+  // 构造 850 条 ev: 记录测试备份不因 800 条截断也不丢 ev:{tenantId}: 前缀
+  const nowMs = Date.now();
+  const ym = new Date(nowMs).toISOString().slice(0, 7);
+  for (let i = 0; i < 850; i++) {
+    const id = `bulk-ev-${String(i).padStart(4, "0")}`;
+    await env.KV.put(`ev:tenant1:${ym}:${String(nowMs + i).padStart(13, "0")}:${id}`, JSON.stringify({
+      id, tenant_id: "tenant1", kind: "followup", occurred_at: nowIso
+    }));
+  }
+  const bkRes = await call(env, "/api/admin/backups/run", {
+    method: "POST", token: admin, body: { tenant_id: "tenant1" }
+  });
+  assert.equal(bkRes.status, 200);
+  const bkBody = await bkRes.json();
+  assert.equal(bkBody.backup.truncated, false);
+  const snap = await env.KV.get("backup:" + bkBody.backup.id, "json");
+  const evKeys = Object.keys(snap.keys).filter((k) => k.startsWith("ev:tenant1:"));
+  assert.equal(evKeys.length, 851); // 850 + 1 (ev-devB-001)
+});
+
+
 

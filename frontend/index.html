@@ -4571,14 +4571,16 @@ const chkGet = () => { try { const o = JSON.parse(localStorage.getItem(CHKK) || 
 const chkSet = o => { try { localStorage.setItem(CHKK, JSON.stringify(o)); } catch (e) { } };
 /* ===== 复诊打卡与核销记录上传：经统一 Worker 接口，用医院发放的患者码鉴权。
    患者第一次打卡时先问一次同不同意；记录先进本机待传队列，联网后成批上传；
-   撤回同意会立即停止并清空未发送队列，但已上传到服务器的记录需要找医院删除。 */
+   撤回同意会立即停止并清空未发送队列，并向服务器请求删除本设备已上传记录。 */
 const UP_URL = AI_DEFAULT + '/api/public/events';
+const UP_WITHDRAW_URL = AI_DEFAULT + '/api/public/events/withdraw';
 const UP_TENANT = HP && typeof HP.tid === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(HP.tid) ? HP.tid : HP_KEY;
 const UP_OK = !!(HP_KEY && typeof ACCESS_TOKEN === 'string' && ACCESS_TOKEN);
 /* 智能助手网关：全站只读 deploy-config.js；医院旧配置里的 ai 不再覆盖统一后端地址。 */
 const AI_BASE = AI_DEFAULT;
 const CTK = 'companion.consent.' + (HP_KEY || 'solo');
 const QK = 'companion.q.' + (HP_KEY || 'solo');
+const SENTK = 'companion.sent.' + (HP_KEY || 'solo');
 const PNK = 'companion.pn.' + (HP_KEY || 'solo');
 const PTK = 'companion.pt.' + (HP_KEY || 'solo');
 const DEVK = 'companion.dev';
@@ -4598,13 +4600,26 @@ const uuid = () => { try { if (window.crypto && crypto.randomUUID) return crypto
 const consentGet = () => { const v = lsGet(CTK); return v === 'name' || v === 'anon' || v === 'off' ? v : ''; };
 const qGet = () => { try { const a = JSON.parse(lsGet(QK) || '[]'); return Array.isArray(a) ? a.slice(-300) : []; } catch (e) { return []; } };
 const qSet = a => { lsSet(QK, JSON.stringify(a.slice(-300))); };
+const sentGet = () => { try { const a = JSON.parse(lsGet(SENTK) || '[]'); return Array.isArray(a) ? a.slice(-300) : []; } catch (e) { return []; } };
+const sentAdd = ids => { if (!ids || !ids.length) return; lsSet(SENTK, JSON.stringify([...new Set([...sentGet(), ...ids])].slice(-300))); };
 let UP_RUN = 0, UP_STOP = 0, UP_TOLD = 0, UP_EPOCH = 0;
 function uploadStop(clear) {
     UP_STOP = 1; UP_RUN = 0; UP_EPOCH++;
     if (clear) qSet([]);
 }
+function withdrawServerEvents() {
+    if (!UP_OK) return Promise.resolve({ ok: false });
+    return fetch(UP_WITHDRAW_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tenant_id: UP_TENANT, access: ACCESS_TOKEN, device_id: devId() })
+    }).then(r => r.json().catch(() => ({ ok: r.ok }))).then(j => {
+        if (j && j.ok) lsSet(SENTK, '[]');
+        return j || { ok: false };
+    }).catch(() => ({ ok: false }));
+}
 function uploadResume() { UP_STOP = 0; UP_TOLD = 0; qFlush(); }
-window.addEventListener('companion:clear-local', () => { UP_STOP = 1; UP_EPOCH++; qSet([]); });
+window.addEventListener('companion:clear-local', () => { UP_STOP = 1; UP_EPOCH++; qSet([]); lsSet(SENTK, '[]'); });
 function qFlush() {
     if (!UP_OK || UP_RUN || UP_STOP) return;
     const c = consentGet();
@@ -4620,7 +4635,7 @@ function qFlush() {
                 if (epoch !== UP_EPOCH || UP_STOP) { fin(); return; }
                 let acc = [];
                 try { const j = JSON.parse(x.t || '{}'); if (Array.isArray(j.accepted)) acc = j.accepted; } catch (e) { }
-                if (x.st >= 200 && x.st < 300 && acc.length) { const ok = new Set(acc); qSet(qGet().filter(v => !ok.has(v.id))); }
+                if (x.st >= 200 && x.st < 300 && acc.length) { sentAdd(acc); const ok = new Set(acc); qSet(qGet().filter(v => !ok.has(v.id))); }
                 else if (x.st === 401 || x.st === 403 || x.st === 413) { UP_STOP = 1; if (!UP_TOLD) { UP_TOLD = 1; toastMsg('打卡记录暂时传不上去，请让医院确认患者码和上传配置'); } }
                 fin();
             }, fin);
@@ -4630,15 +4645,22 @@ function consentAsk(cb) {
     const hn = HP && HP.n ? esc(HP.n) : '医院';
     modal('<h2>是否把复诊打卡和核销记录上传给' + hn + '？</h2>'
         + '<p class="sub">上传后，医院能按月看到「多少人按时回来复诊了」，用来改进复诊提醒。<b>不上传也能正常使用</b>：档案、打卡、凭证都照旧记在您手机里。</p>'
-        + '<p class="sub">会上传的内容：打卡日期、流程名称、凭证流水号和奖项。下面两项由您决定，都可以不填。</p>'
+        + '<p class="sub">会上传的内容：打卡日期、流程名称、凭证流水号和奖项。下面两项由您决定，都可以不填。随时选“不上传”将同时撤回并删除本设备已上传记录。</p>'
         + '<label>姓名（可不填）</label><input id="cs_n" maxlength="20" autocomplete="off" placeholder="如 张小明" value="' + esc(lsGet(PNK)) + '">'
         + '<label>手机号后四位（可不填）</label><input id="cs_t" maxlength="4" inputmode="numeric" autocomplete="off" placeholder="如 1234" value="' + esc(lsGet(PTK)) + '">'
-        + '<div class="bar"><button class="ghost" id="cs_off">不上传</button><button class="ghost" id="cs_an">只传匿名记录</button><button class="btn" id="cs_ok">同意上传</button></div>');
+        + '<div class="bar"><button class="ghost" id="cs_off">不上传并撤回已传记录</button><button class="ghost" id="cs_an">只传匿名记录</button><button class="btn" id="cs_ok">同意上传</button></div>');
     const o = [...document.querySelectorAll('.ov')].pop();
     const keep = () => { const n = o.querySelector('#cs_n'), t = o.querySelector('#cs_t'); lsSet(PNK, (((n && n.value) || '').trim()).slice(0, 20)); lsSet(PTK, ((((t && t.value) || '').replace(/\D/g, ''))).slice(0, 4)); };
     o.querySelector('#cs_ok').onclick = () => { keep(); lsSet(CTK, 'name'); o.remove(); toastMsg('好的，之后有网时会自动上传'); uploadResume(); if (cb) cb('name'); };
     o.querySelector('#cs_an').onclick = () => { lsSet(CTK, 'anon'); o.remove(); toastMsg('好的，只上传不带姓名和手机号的记录'); uploadResume(); if (cb) cb('anon'); };
-    o.querySelector('#cs_off').onclick = () => { lsSet(CTK, 'off'); uploadStop(true); o.remove(); toastMsg('好的，未发送的记录已清除，之后只留在您手机里'); if (cb) cb('off'); };
+    o.querySelector('#cs_off').onclick = () => {
+        lsSet(CTK, 'off'); uploadStop(true); o.remove();
+        withdrawServerEvents().then(r => {
+            if (r && r.ok) toastMsg('已停止上传并清除本地队列，服务器本设备已传记录已删除（' + (r.deleted || 0) + ' 条）');
+            else toastMsg('好的，未发送的记录已清除，之后只留在您手机里');
+        });
+        if (cb) cb('off');
+    };
 }
 function logEvent(kind, ev) {
     if (!UP_OK) return;

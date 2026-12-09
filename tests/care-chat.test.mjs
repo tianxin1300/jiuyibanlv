@@ -417,3 +417,25 @@ test("通义 HTTP 200 中的业务错误仍按上游失败返回", async () => {
     );
   });
 });
+
+test("DOMESTIC_LLM_ONLY 锁定国内模型且配置国内密钥后网络失败绝不静默出境", async () => {
+  let overseasCalls = 0;
+  const mockOverseas = async () => { overseasCalls += 1; return "境外回复"; };
+
+  await assert.rejects(
+    runCareLlm({ DOMESTIC_LLM_ONLY: "1" }, [{ role: "user", content: "测试" }], {}, 10000, undefined, mockOverseas),
+    httpError(503, "DOMESTIC_LLM_NOT_CONFIGURED")
+  );
+  assert.equal(overseasCalls, 0);
+
+  await withMockFetch(async () => { throw new TypeError("mock domestic network error"); }, async () => {
+    await assert.rejects(
+      runCareLlm({ ...domesticEnv(), DOMESTIC_LLM_ONLY: "1" }, [{ role: "user", content: "测试" }], {}, 10000, undefined, mockOverseas),
+      httpError(502, "DOMESTIC_LLM_UNAVAILABLE")
+    );
+    const nonLocked = await runCareLlm(domesticEnv(), [{ role: "user", content: "测试" }], {}, 10000, undefined, mockOverseas);
+    assert.equal(nonLocked, "");
+  });
+  assert.equal(overseasCalls, 0);
+});
+
