@@ -1,56 +1,5 @@
-export class MemoryKV {
-  constructor() { this.data = new Map(); this.metadata = new Map(); this.failKey = ""; }
-  seed(key, value) { this.data.set(key, typeof value === "string" ? value : JSON.stringify(value)); }
-  async get(key, type) {
-    const value = this.data.has(key) ? this.data.get(key) : null;
-    if (value == null) return null;
-    if (type === "json") return JSON.parse(value);
-    if (type === "arrayBuffer") {
-      const bytes = value instanceof Uint8Array ? value : new TextEncoder().encode(String(value));
-      return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-    }
-    return value;
-  }
-  async put(key, value, options = {}) {
-    if (this.failKey === key) throw new Error("injected KV write failure");
-    const stored = value instanceof ArrayBuffer
-      ? new Uint8Array(value.slice(0))
-      : ArrayBuffer.isView(value)
-        ? new Uint8Array(value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength))
-        : String(value);
-    this.data.set(key, stored);
-    this.metadata.set(key, { ...(options.metadata || {}) });
-  }
-  async delete(key) { this.data.delete(key); this.metadata.delete(key); }
-  async list({ prefix = "" } = {}) {
-    return { keys: [...this.data.keys()].filter((key) => key.startsWith(prefix)).map((name) => ({ name, metadata: this.metadata.get(name) || null })), list_complete: true };
-  }
-  async getWithMetadata(key, type) { return { value: await this.get(key, type), metadata: this.metadata.get(key) || null }; }
-}
-
-export class MemoryStorage {
-  constructor() { this.data = new Map(); this.tail = Promise.resolve(); this.failKey = ""; }
-  async get(key) { return this.data.has(key) ? structuredClone(this.data.get(key)) : undefined; }
-  async put(key, value) { this.data.set(key, structuredClone(value)); }
-  async transaction(callback) {
-    const run = async () => {
-      const staged = new Map();
-      const txn = {
-        get: async (key) => staged.has(key) ? structuredClone(staged.get(key)) : this.get(key),
-        put: async (key, value) => {
-          if (this.failKey === key) throw new Error("injected storage failure");
-          staged.set(key, structuredClone(value));
-        }
-      };
-      const result = await callback(txn);
-      for (const [key, value] of staged) this.data.set(key, structuredClone(value));
-      return result;
-    };
-    const result = this.tail.then(run, run);
-    this.tail = result.then(() => {}, () => {});
-    return result;
-  }
-}
+import { MemoryKV, MemoryStorage } from "../memory-stores.js";
+export { MemoryKV, MemoryStorage };
 
 export function makeService(serviceId, overrides = {}) {
   return {

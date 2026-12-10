@@ -531,13 +531,14 @@ tr:last-child td{border-bottom:0}
           <section class="card">
             <div class="card-hd">
               <div>
-                <h2 id="chatTitle">选择岗位后开始</h2>
-                <p class="sub" id="chatSub">只用管理员分配给您的岗位。没有权限的岗位会显示为不可用。</p>
+                <h2 id="chatTitle">工作台向导与岗位助手</h2>
+                <p class="sub" id="chatSub">本工作台唯一 AI 助手：支持工作台操作教学、R1–R6 权限内业务辅助、设置提醒与定时任务及语音对话。</p>
               </div>
               <button id="clear" class="btn ghost small" type="button">清空对话</button>
             </div>
             <div class="chat" id="chat"></div>
-            <textarea id="text" rows="3" placeholder="输入要处理的内容"></textarea>
+            <div class="bar" id="staffQuick" style="margin-top:0;margin-bottom:8px;gap:6px;flex-wrap:wrap"></div>
+            <textarea id="text" rows="3" placeholder="输入问题、工作台操作步骤咨询，或让 AI 设提醒 / 定时任务"></textarea>
             <div class="bar">
               <button id="send" class="btn" type="button">发送</button>
             </div>
@@ -560,6 +561,7 @@ tr:last-child td{border-bottom:0}
           <div id="cfgForm"></div>
           <div class="cfg-save-bar">
             <p id="cfgMsg" class="msg" role="status"></p>
+            <label class="btn ghost small" style="margin:0;cursor:pointer">导入旧版 JSON 迁移<input id="cfgImportLegacy" type="file" accept=".json,application/json" hidden></label>
             <button id="cfgSubmitReview" class="btn ghost" type="button" disabled>提交 R6 医务审核</button>
             <button id="cfgSave" class="btn" type="button" disabled>保存并发布</button>
           </div>
@@ -756,9 +758,8 @@ tr:last-child td{border-bottom:0}
     }
     var assistGrid = document.querySelector('#sec-assistant .wb-assist-grid');
     if (assistGrid) assistGrid.hidden = basic;
-    var caBtn = $('caNavBtn'), caPanel = $('caPanel');
+    var caBtn = $('caNavBtn');
     if (caBtn) caBtn.hidden = basic;
-    if (basic && caPanel) caPanel.classList.remove('open');
     if (basic && activeSec === 'assistant') switchSection('config');
     if ($('hospLine') && me) {
       var shown = me.tenant_ids && me.tenant_ids.length ? me.tenant_ids.join('、') : '未分配医院';
@@ -829,20 +830,53 @@ tr:last-child td{border-bottom:0}
 
   function renderRoles() {
     var allowed = me && Array.isArray(me.roles) ? me.roles : [];
+    var guideBtn = '<button class="role" type="button" data-role="GUIDE" aria-pressed="' + (roleId === 'GUIDE') + '"><em>ALL · 全流程向导</em><b>工作台与三端向导</b></button>';
     var html = ROLES.map(function (r) {
       var can = allowed.indexOf(r.id) >= 0;
       return '<button class="role" type="button" data-role="' + r.id + '" aria-pressed="' + (roleId === r.id) + '"' + (can ? '' : ' disabled') + '>' +
         '<em>' + r.id + ' · ' + r.code + (can ? '' : ' · 未开通') + '</em><b>' + esc(r.name) + '</b></button>';
     }).join('');
-    $('roles').innerHTML = '<div class="grid">' + html + '</div>';
+    $('roles').innerHTML = '<div class="grid">' + guideBtn + html + '</div>';
+  }
+
+  function renderStaffQuick() {
+    var qbox = $('staffQuick'); if (!qbox) return;
+    var list = chat[roleId] || [];
+    if (list.length >= 2) { qbox.innerHTML = ''; return; }
+    var presets = [
+      ['工作台完整步骤', '我刚进入院方工作台，请按卡片和导航顺序告诉我从登录、录入七步服务到保存发布的完整步骤'],
+      ['R1-R6 权限分工', '工作台左侧 R1 到 R6 各自有什么权限？谁能修改目录、谁能审核发布、谁能看月报和前台核销？'],
+      ['七步流程规范', '医院项目与惠民服务中的 7 步流程具体该怎么写？有哪些注意事项？'],
+      ['设提醒与定时任务', '帮我记一个今晚 20:00 的浏览器提醒：核对今日前台核销台账']
+    ];
+    qbox.innerHTML = presets.map(function (x) {
+      return '<button class="btn ghost small" type="button" data-staff-quick="' + esc(x[1]) + '">' + esc(x[0]) + '</button>';
+    }).join('');
   }
 
   function renderChat() {
     var list = chat[roleId] || [];
+    var welcome = roleId === 'GUIDE'
+      ? '你好，我是**院方工作台专属 AI 助手**。你可以问我工作台各功能区操作、目录配置、R1–R6 岗位分工，也可以直接让我帮你设提醒或定时任务。'
+      : '已切换到当前岗位，在这里提问、粘贴业务内容，或直接说「提醒我…」设置提醒与定时任务。';
     $('chat').innerHTML = list.length ? list.map(function (m) {
       return '<div class="m ' + (m.role === 'user' ? 'me' : m.role === 'error' ? 'err' : 'ai') + '">' + esc(m.content) + '</div>';
-    }).join('') : '<div class="m ai">选择一个岗位后，在这里提问或粘贴需要处理的内容。</div>';
+    }).join('') : '<div class="m ai">' + welcome + '</div>';
     $('chat').scrollTop = $('chat').scrollHeight;
+    renderStaffQuick();
+  }
+
+  function syncChatTitle() {
+    if (roleId === 'GUIDE') {
+      $('chatTitle').textContent = '工作台向导（操作指引与岗位分工）';
+      $('chatSub').textContent = '全院方可用：解答工作台操作步骤、目录配置规范与岗位权限，并可直接设置提醒与定时任务。';
+      return;
+    }
+    var r = ROLES.filter(function (x) { return x.id === roleId; })[0];
+    if (r) {
+      $('chatTitle').textContent = roleId + ' · ' + r.name;
+      $('chatSub').textContent = '当前岗位：' + r.code + '。回复只基于医院配置与公开规则，不替代医生判断。';
+    }
   }
 
   function enter() {
@@ -862,6 +896,7 @@ tr:last-child td{border-bottom:0}
     if ($('evMonth') && !$('evMonth').value) $('evMonth').value = new Date().toISOString().slice(0, 7);
     syncTierUi();
     switchSection(renewToken && !renewLocated ? 'billing' : (isBasicTier() && activeSec === 'assistant' ? 'config' : activeSec));
+    syncChatTitle();
     renderRoles(); renderChat();
     if (renewToken && !renewLocated) locateRenewal();
     else { loadTenantData(); loadEvents($('evMonth') ? $('evMonth').value : ''); }
@@ -875,7 +910,7 @@ tr:last-child td{border-bottom:0}
       me = r.data;
       var ids = Array.isArray(me.tenant_ids) ? me.tenant_ids : [];
       if (ids.indexOf(tenant) < 0) tenant = ids[0] || '';
-      if (!roleId || me.roles.indexOf(roleId) < 0) roleId = me.roles[0] || '';
+      if (!roleId || (roleId !== 'GUIDE' && me.roles.indexOf(roleId) < 0)) roleId = 'GUIDE';
       enter();
       return true;
     }).catch(function () { showLogin('网络异常，请稍后重试'); return false; });
@@ -1539,13 +1574,19 @@ tr:last-child td{border-bottom:0}
     var list = chat[roleId] || (chat[roleId] = []);
     var history = list.filter(function (m) { return m.role === 'user' || m.role === 'assistant'; }).slice(-10).map(function (m) { return { role: m.role, content: m.content }; });
     list.push({ role: 'user', content: text }); el.value = ''; renderChat();
-    api('/api/chat', { method: 'POST', body: JSON.stringify({ role: roleId, tenant_id: tenant || undefined, text: text, history: history }) }).then(function (r) {
+    var body = roleId === 'GUIDE'
+      ? { chat: 'web:staff-assistant', tenant_id: tenant || undefined, text: text, history: history, assistant_hint: (window.__CA_HINT__ || ''), uid: (window.CA && window.CA.uid) || undefined }
+      : { role: roleId, tenant_id: tenant || undefined, text: text, history: history, assistant_hint: (window.__CA_HINT__ || ''), uid: (window.CA && window.CA.uid) || undefined };
+    api('/api/chat', { method: 'POST', body: JSON.stringify(body) }).then(function (r) {
       if (r.status === 401) { showLogin('登录已失效，请重新登录'); return; }
       if (!r.ok || !r.data || !r.data.ok) {
         var msg = (r.data && (r.data.msg || r.data.code)) || '请求失败';
         list.push({ role: 'error', content: msg });
       } else {
-        list.push({ role: 'assistant', content: r.data.reply || '（空回复）' });
+        var out = String(r.data.reply || '（空回复）');
+        if (r.data.confirm) out += '\n\n（需要确认：' + String(r.data.confirm) + '）';
+        list.push({ role: 'assistant', content: out });
+        if (window.CA && Array.isArray(r.data.tools) && r.data.tools.length) window.CA.refreshReminders();
       }
       renderChat();
     }).catch(function () {
@@ -1560,6 +1601,33 @@ tr:last-child td{border-bottom:0}
   }).join('');
   $('cfgSave').addEventListener('click', function () { saveConfig('publish'); });
   if ($('cfgSubmitReview')) $('cfgSubmitReview').addEventListener('click', function () { saveConfig('submit_review'); });
+  if ($('cfgImportLegacy')) $('cfgImportLegacy').addEventListener('change', function (e) {
+    var file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file || !isR3() || !tenant) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      var parsed = null;
+      try { parsed = JSON.parse(String(reader.result || '')); } catch (_e) { setMsg('cfgMsg', '所选文件不是合法 JSON，请确认后重试。', false); return; }
+      if (parsed && parsed.services && parsed.options) {
+        cfgDraft = clientCatalog(parsed);
+        markDirty('已载入标准版目录草稿，请核对图片与内容后保存发布或提交审核。');
+        renderConfig();
+        return;
+      }
+      setMsg('cfgMsg', '正在转换旧版配置结构…', true);
+      api('/api/staff/catalog/migrate', { method: 'POST', body: JSON.stringify(parsed) }).then(function (r) {
+        if (!r.ok || !r.data || !r.data.ok || !r.data.draft) { setMsg('cfgMsg', (r.data && r.data.msg) || '旧版配置迁移失败，请检查 JSON 结构。', false); return; }
+        cfgDraft = clientCatalog(r.data.draft);
+        var notes = []
+          .concat((r.data.blockers || []).map(function (x) { return '阻塞项：' + x; }))
+          .concat((r.data.warnings || []).map(function (x) { return '提示：' + x; }));
+        markDirty(notes.length ? ('已完成旧版结构转换，但需补全后再发布：' + notes.slice(0, 4).join('；')) : '已完成旧版配置结构转换，请核对后提交审核或发布。');
+        renderConfig();
+      }).catch(function () { setMsg('cfgMsg', '网络异常，旧版配置转换失败。', false); });
+    };
+    reader.readAsText(file);
+  });
   $('configCard').addEventListener('click', function (e) {
     var dec = e.target.closest('[data-r6-decision]');
     if (dec) { reviewConfig(dec.getAttribute('data-r6-decision')); return; }
@@ -1878,13 +1946,28 @@ tr:last-child td{border-bottom:0}
     var b = e.target.closest('[data-role]');
     if (!b || b.disabled) return;
     roleId = b.getAttribute('data-role');
-    var r = ROLES.filter(function (x) { return x.id === roleId; })[0];
-    $('chatTitle').textContent = roleId + ' · ' + r.name;
-    $('chatSub').textContent = '当前岗位：' + r.code + '。回复只基于医院配置与公开规则，不替代医生判断。';
+    syncChatTitle();
     renderRoles(); renderChat();
   });
+  if ($('staffQuick')) $('staffQuick').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-staff-quick]');
+    if (!b) return;
+    $('text').value = b.getAttribute('data-staff-quick') || '';
+    send();
+  });
+  if ($('caNavBtn')) $('caNavBtn').addEventListener('click', function () {
+    if (isBasicTier()) return;
+    switchSection('assistant');
+    setTimeout(function () { try { $('text').focus(); } catch (_e) {} }, 60);
+  });
+  $('text').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
+  });
   $('send').addEventListener('click', send);
-  $('clear').addEventListener('click', function () { chat[roleId] = []; renderChat(); });
+  $('clear').addEventListener('click', function () {
+    chat[roleId] = [];
+    renderChat();
+  });
   $('refresh').addEventListener('click', function () {
     if (cfgDirty && !window.confirm('当前有尚未发布的修改，刷新会放弃这些修改。继续刷新？')) return;
     check().then(function (ok) { if (ok) toast('已刷新'); });
@@ -1915,136 +1998,43 @@ tr:last-child td{border-bottom:0}
   }
 })();
 </script>
-<style id="ca-assistant-style">
-.ca-panel{position:fixed;right:20px;bottom:calc(env(safe-area-inset-bottom,0px) + 18px);width:420px;max-width:calc(100vw - 24px);max-height:78vh;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:0 20px 50px rgba(15,23,42,.18);z-index:5999;display:none;flex-direction:column;overflow:hidden;color:var(--ink)}
-.ca-panel.open{display:flex}
-.ca-hd{padding:12px 16px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;background:var(--accent-soft)}
-.ca-hd b{font-size:14px;color:var(--accent)}.ca-hd small{color:var(--muted);font-size:12px;flex:1}
-.ca-x{margin-left:auto;border:0;background:transparent;color:var(--muted);font-size:20px;width:32px;height:32px;border-radius:8px;cursor:pointer;line-height:1}
-.ca-log{flex:1;overflow-y:auto;padding:12px 14px;font-size:13.5px;line-height:1.6}
-.ca-log .ca-b{margin:8px 0;padding:9px 12px;border-radius:10px;max-width:88%}
-.ca-log .ca-b.u{background:var(--accent);color:#fff;margin-left:auto}
-.ca-log .ca-b.a{background:var(--surface-sub);border:1px solid var(--line-soft);color:var(--ink)}
-.ca-log .ca-b.a[data-err]{background:var(--danger-bg);color:var(--danger);border-color:var(--danger-line)}
-.ca-sug{display:flex;gap:6px 8px;flex-wrap:wrap;padding:0 12px 8px}
-.ca-sug button{background:var(--surface-sub);border:1px solid var(--line);border-radius:8px;color:var(--ink-2);padding:6px 10px;font-size:12px;cursor:pointer}
-.ca-sug button:hover{background:var(--accent-soft);color:var(--accent);border-color:var(--accent-border)}
-.ca-ft{border-top:1px solid var(--line);padding:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
-.ca-ft .ca-voicerow{flex-basis:100%}
-.ca-ft textarea{min-height:44px;flex:1;resize:none;background:var(--surface-sub);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit}
-.ca-ft textarea:focus{outline:none;border-color:var(--accent);background:var(--surface)}
-.ca-ft > button{border:0;background:var(--accent);color:#fff;border-radius:8px;padding:0 16px;height:44px;font:inherit;font-weight:600}
-.ca-ft > button:disabled{opacity:.5;cursor:default}
-@media(max-width:640px){.ca-panel{right:12px;left:12px;width:auto;max-width:none}}
-</style>
-
-<div class="ca-panel" id="caPanel">
-  <div class="ca-hd"><b>智能助手</b><small>不懂就问，不替你审批或发布</small><button class="ca-x" id="caClose" aria-label="关闭">×</button></div>
-  <div class="ca-log" id="caLog"></div>
-  <div class="ca-sug" id="caSug"></div>
-  <div class="ca-ft"><textarea id="caInput" placeholder="按一下 ✦ 有什么拿不准？"></textarea><button id="caSend">发送</button></div>
-</div>
 <script>window.__CA_HINT__=[
-"你正在协助医院工作人员使用就医伴侣「院方工作台」（staff.html）。以下是**页面真实存在**的卡片、按钮和字段，按 DOM 从上到下顺序排列。回答必须基于这些真实元素，不能编造不存在的功能。",
+"你是就医伴侣「院方工作台」（staff.html）的专属院方 AI 助手（支持 R1–R6 岗位及工作台向导）。以下是页面真实布局、卡片信息密度、角色权限矩阵与业务规范，回答必须 100% 立足以下事实，不涉及平台管理员控制台操作。",
 "",
-"=== 登录卡片（login-card） ===",
-"· 字段：医院账号（placeholder=使用医院分配的账号）/ 密码",
-"· 按钮：登录",
-"· 补充配置（折叠）：已注册账号（placeholder=输入对方已注册的用户名）——用于给本院工作人员开通独立账号",
+"=== 一、页面入口与导航布局 ===",
+"1. 登录前（#login）：医院账号 + 密码。",
+"2. 登录后顶部栏（.top-in）：左为「院方工作台」，右为账号与所属医院提示 + 顶栏按钮区（🔔 提醒铃铛 + 「✦ AI 助手」（仅智能版 up 显示）+「刷新」+「退出」）。",
+"3. 导航布局：电脑端左侧边栏（.wb-side，含当前医院、版本档位 basic/up、账号角色） / 手机平板端顶部导航条（#wbTopNav），共 6 大工作区：",
+"   (1) 岗位助手（sec-assistant，仅智能版 up 开放，通用版 basic 自动隐藏并跳转医院配置）：",
+"       · 左侧卡片「岗位助手」：可选「工作台向导（GUIDE）」或已开通的 R1–R6 岗位；未授权岗位灰显不可点。",
+"       · 右侧卡片「对话区」：显示快捷引导按钮、对话记录、语音输入/朗读按钮、输入框与「发送」「清空对话」。",
+"   (2) 医院配置（configCard，支持多院区切换条 #tenantBar）：",
+"       · 只读角色看脱敏配置概览与 JSON；R3 可展开表单逐区编辑：",
+"         (a) 基本资料与联系预约（院名/欢迎语/主题色/Logo/电话/预约入口等，禁用广告法及替代医生词汇）；",
+"         (b) 院区与排班（「添加院区」「添加排班」）；",
+"         (c) 病种与参考范围；",
+"         (d) 医院项目与惠民服务（八项字段 + **恰好 7 步流程**，含步骤时间/地点供患者地图导诊 + 上传 PNG/JPEG/WebP ≤2MiB）；",
+"         (e) 惠民互动活动与奖项配置；",
+"       · 底部操作：支持「导入旧版 JSON 迁移」（调用 /api/staff/catalog/migrate 转换 gen.html 导出文件）、「提交 R6 医务审核」（进入待审队列，待 R6 在本页审核区批准或驳回）、「保存并发布」（直接发布上线）；下方含「版本历史与一键回滚」列表。",
+"   (3) 月报与事件（eventsCard）：选月份点「查看月报」生成 5 项核心指标卡片 + 业务占比进度条 + 热门活动 + 每日走势图；也可点「查看最近 300 条明细」与「导出 CSV 报表」（脱敏统计，不暴露未经同意的个人病历）。",
+"   (4) 本院人员（membersCard，**仅 R3 显示**）：查看本院员工岗位并分配/修改/停用已注册账号的 R1–R6 角色（只能管本院）。",
+"   (5) 订阅与续费（billingCard）：查看本院订阅档位、到期时间、续费二维码列表；支持打开续费二维码并「模拟扫码登记」（未发生真实扣款）。",
+"   (6) 前台核销台账（redeemCard，R5/R3 现场操作）：选本院活动与奖项或手填，输入姓名/手机尾号点「确认核销并入账」；下方支持按姓名/手机尾号/活动秒查并「导出核销台账 CSV」。",
 "",
-"=== 登录后主工作区（电脑端左侧导航 / 平板与手机端顶部导航条） ===",
-"【卡片 1：岗位助手 + 选择岗位后开始】",
-"   · 岗位选择（动态生成 R1-R6）",
-"   · 按钮：发送、清空对话",
-"   · 作用：选 R2 演示 / R3 配置 后，助手在右侧帮你操作目录",
+"=== 二、权限矩阵与岗位职责 ===",
+"  - R3（C-CONFIG 配置交付）：修改并发布本院目录、上传配图、提交审核、管理本院 R1-R6 人员。",
+"  - R6（L-REVIEW 医务法务）：审核 R3 提交的待审目录（批准/驳回并写原因）、操作版本回滚。",
+"  - R5（F-REDEEM 前台核销）：登记并查询本院活动奖项现场核销台账。",
+"  - R1（P-ASSIST 患者陪伴）/ R2（S-DEMO 商务讲解）/ R4（Q-AUDIT 发布审计）：使用对应专业 AI 岗位；可查看公开配置、月报与订阅。",
+"  - GUIDE（工作台向导）：解答工作台操作步骤、目录配置规范与岗位分工，并可直接设置提醒与定时任务。",
 "",
-"【卡片 2：医院配置（configCard）】——**展开后以下 5 个 cfg-section**：",
-"   (a) 基本资料与联系预约：医院名称、地址、联系电话、联系人、营业时间、医院 Logo（上传 dataURI 会被阻断，提示重新上传）",
-"   (b) 院区与排班：院区列表、每个院区的排班，按钮「添加院区」「添加排班」",
-"   (c) 病种与参考范围：按病种列参考范围（如化验参考值），按钮「添加参考范围」",
-"   (d) 医院项目与惠民服务（八项字段 + 七步）——**最关键**：",
-"       · 惠民服务名称/说明/编号、服务选项（option_ids，逗号分隔）、关联院区",
-"       · 七步标题/说明（**必须恰好 7 步，序号连续**；数量不对会报错）",
-"       · 按钮「添加服务」「添加选项」「删除服务」",
-"       · 目录图片上传（PNG/JPEG/WebP，≤2MB；存储 KV/R2）",
-"   (e) 惠民互动活动：活动标题/说明/时间/关联服务，按钮「添加惠民活动」「删除活动」「添加奖项」",
-"   · 卡片底部主按钮：**保存并发布**（实时生效，患者端刷新即见）",
-"",
-"【卡片 3：复诊打卡与整理事件（eventsCard）】",
-"   · 两个子按钮：「最近 300 条」「查看月报」",
-"   · 作用：看患者允许上传后发过来的复诊/陪诊打卡记录；只看数量/分布/时间，**不展示患者姓名病历**",
-"   · 权限：R3 和 R2 可看；R1/R4/R5/R6 默认看不到",
-"",
-"【卡片 4：本院人员（membersCard）】——**只对 R3 显示**",
-"   · 按钮：分配 / 保存岗位、编辑岗位、停用",
-"   · 作用：给医院内部账号分配 R1-R6 角色",
-"",
-"【卡片 5：本院订阅与续费（billingCard）】",
-"   · 版本档位：通用版（全功能·无智能端）/ 智能版（含 AI 智能端），由平台管理员控制",
-"   · 有效期方案：7 天（短期）/ 3 个月（季度）/ 365 天（全年）",
-"   · 字段：关联医院 / 关联科室",
-"   · 按钮：显示二维码、模拟扫码支付",
-"   · 同院发新码时自动撤销旧码（**会自动让同院旧 access token 失效**，谨慎）",
-"",
-"=== 角色权限矩阵 ===",
-"R3/C-CONFIG — 唯一能改目录、管理本院人员",
-"R2/S-DEMO   — 只能看目录和事件，不能发布",
-"R1/P-ASSIST、R4/Q-AUDIT、R5/F-REDEEM、R6/L-REVIEW — 工作台默认不开放，除非控制台单独授权",
-"",
-"=== 提醒 ===",
-"· 右上角 🔔 铃铛：可以添加/查看/完成/删除提醒，到点浏览器会通知（需保持页面打开并允许通知）。",
-"· 也可以直接跟我说「提醒我明天上午9点查房」让我帮你记。",
-"",
-"=== 典型操作流程（从零到患者可见） ===",
-"a) 登录 → b) 切岗位到 R3（配置）→ c) 打开「医院配置」依次填：基本资料 → 院区 → 病种 → 服务与七步（**数清楚恰好 7 步**）→ 惠民活动 → d) 如有 Logo/配图，目录图片上传 → e) 底部「保存并发布」（**一次性生效，没有草稿箱**）→ f) 管理员发放患者二维码后 → g) 发给患者。",
+"=== 三、提醒、定时任务与语音 ===",
+"· 顶部 🔔 铃铛可添加/完成/删除浏览器提醒（到点响铃并通知）；输入框旁自带麦克风（语音输入）和喇叭（自动朗读回复）。",
+"· 直接对 AI 说「提醒我明天上午9点核对活动」或「设置每天09:00的定时任务…」，即可直接创建管理。",
 "",
 "=== 红线 ===",
-"* 绝不替患者上传病历/报告/诊断/用药清单；医疗信息上传必须由患者在患者端自己同意。",
-"* 七步数量必须恰好 7；助手会提醒但不替你签字。",
-"* 保存并发布是实时生效，**没有二次确认 / 草稿箱**，发布前自己核对一遍。",
-"* 同院发新码会撤销旧码，别给同一批患者发两次。",
-"",
-"回答要求：中文、短句、2–3 段；必须明确引用页面真实存在的按钮/卡片名；结尾给下一步动作（例如「先切岗位到 R3，再填『医院项目与惠民服务』里的七步」）。"
+"* 绝不代患者上传或删除个人病历；七步流程必须恰好 7 步；保存并发布实时生效。",
+"回答要求：中文、分条短句、引用页面真实卡片与按钮名，并在结尾给出明确下一步动作。"
 ].join("\n");</script>
-<script>(function(){
-var HINT=(window.__CA_HINT__||"").trim();
-if(!HINT){document.getElementById("caNavBtn")&&document.getElementById("caNavBtn").setAttribute("hidden","");return;}
-var $=function(id){return document.getElementById(id)};
-var navBtn=$("caNavBtn"),panel=$("caPanel"),log=$("caLog"),sug=$("caSug"),txt=$("caInput"),send=$("caSend"),close=$("caClose");
-var his=[{role:"assistant",content:"你好，我是**院方工作台智能助手**。目录配置、权限、发布步骤我都熟，但最终还要你自己提交和审核。"}],busy=false;
-function openPanel(){if(window.__CARE_STAFF_TIER__==="basic")return;panel.classList.toggle("open");if(panel.classList.contains("open")){txt.focus();render();}}
-navBtn&&navBtn.addEventListener("click",openPanel);
-close.addEventListener("click",function(){panel.classList.remove("open");});
-function render(){
-log.innerHTML="";
-his.forEach(function(m){var d=document.createElement("div");d.className="ca-b "+(m.role==="user"?"u":"a");d.innerHTML=m.content.replace(/\n/g,"<br>");if(m.err)d.setAttribute("data-err","");log.appendChild(d);});
-log.scrollTop=log.scrollHeight;
-sug.innerHTML="";
-if(his.length<=1){
-  [{t:"首次进来做什么？",q:"我是医院管理员，第一次用院方工作台，告诉我从登录到能让患者看到功能的完整步骤"},
-   {t:"什么角色能改目录？",q:"R1-R6 各角色能做什么？谁能改公开目录、谁只能看、谁不能发布"},
-   {t:"患者码怎么发？",q:"患者码的 7 天/3 个月/365 天有效期以及通用版/智能版档位分别怎么配合使用"}
-  ].forEach(function(s){var b=document.createElement("button");b.textContent=s.t;b.addEventListener("click",function(){ask(s.q);});sug.appendChild(b);});
-}
-}
-async function ask(q){
-if(busy||!q.trim()||window.__CARE_STAFF_TIER__==="basic")return;
-busy=true;his.push({role:"user",content:q.trim()});var dot=document.createElement("div");dot.className="ca-b a";dot.textContent="正在查…";log.appendChild(dot);log.scrollTop=log.scrollHeight;txt.value="";send.disabled=true;render();
-try{
-  var body={text:q.trim(),chat:"web:staff-assistant",tenant_id:window.__CARE_STAFF_TENANT__||undefined,assistant_hint:HINT};
-  var token=sessionStorage.getItem("care.staff.token")||localStorage.getItem("staff_token")||localStorage.getItem("care_token")||"";
-  if(token)body.token=token;
-  if(window.CA)body.uid=window.CA.uid;
-  var r=await fetch((window.CA?window.CA.base():(window.API_BASE||""))+"/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
-  var j=await r.json().catch(function(){return{};});
-  if(j.ok&&j.reply){his.push({role:"assistant",content:j.reply});dot.remove();if(window.CA)window.CA.refreshReminders();}
-  else{dot.textContent=(j&&j.msg)||"抱歉，暂时没拿到回复。请稍后再问。";dot.setAttribute("data-err","");}
-}catch(e){dot.textContent="网络好像断了，你切一下网再试。";dot.setAttribute("data-err","");}
-busy=false;send.disabled=false;render();
-}
-send.addEventListener("click",function(){ask(txt.value);});
-txt.addEventListener("keydown",function(e){if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();ask(txt.value);}});
-render();
-})();</script>
 
 </body></html>

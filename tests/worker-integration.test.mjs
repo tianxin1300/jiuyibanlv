@@ -3,20 +3,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { runInNewContext } from "node:vm";
 import worker from "../worker.js";
-import { CareTask } from "../care.js";
-import { MemoryStorage, careEnv, makeCatalog, taskBody, advanceInput } from "./care-test-helpers.mjs";
-
-class MemoryDoNamespace {
-  constructor() { this.objects = new Map(); }
-  idFromName(name) { return name; }
-  get(name) {
-    if (!this.objects.has(name)) {
-      const object = new CareTask({ storage: new MemoryStorage() });
-      this.objects.set(name, { fetch: (input, init) => object.fetch(input instanceof Request ? input : new Request(input, init)) });
-    }
-    return this.objects.get(name);
-  }
-}
+import { MemoryDoNamespace } from "../memory-stores.js";
+import { careEnv, makeCatalog, taskBody, advanceInput } from "./care-test-helpers.mjs";
 
 const ctx = { waitUntil() {} };
 function callWorker(env, path, { method = "POST", body, token = "alice-token", headers = {} } = {}) {
@@ -348,7 +336,143 @@ test("前后端分离只维护一个公开后端地址，可切换阿里云或�
   }
 
   const sw = await read("frontend/sw.js");
-  assert.ok(sw.includes("companion-sw-2026.11.41"));
+  const idxHtml = await read("frontend/index.html");
+  const appVer = idxHtml.match(/const APP_VER\s*=\s*'([^']+)'/);
+  const swVer = sw.match(/const V\s*=\s*'companion-sw-([^']+)'/);
+  assert.ok(appVer && swVer, "index.html APP_VER 与 sw.js 版本必须存在");
+  assert.equal(swVer[1], appVer[1], "sw.js 版本号必须与 index.html APP_VER 严格一致");
   assert.ok(!sw.includes("deploy-config.js"));
   assert.match(sw, /staff\|console\|preview/);
 });
+
+test("DOMESTIC_LLM_ONLY 封锁 /v1/chat/completions 与非脱敏通道，/api/fetch 拦截内网 SSRF 且不外发 Jina", async () => {
+  const env = { ...careEnv(), DOMESTIC_LLM_ONLY: "1", GEMINI_KEYS: "overseas-only" };
+
+  const v1Res = await callWorker(env, "/v1/chat/completions", {
+    body: { messages: [{ role: "user", content: "姓名：测试，手机号：13800138000" }] }, token: ""
+  });
+  assert.equal(v1Res.status, 403);
+  assert.equal((await v1Res.json()).code, "DOMESTIC_LLM_LOCKED");
+
+  const legacyWorkRes = await callWorker(env, "/api/chat", {
+    body: { chat: "feishu:oc_group_1", text: "你好" }, token: ""
+  });
+  assert.equal(legacyWorkRes.status, 403);
+  assert.equal((await legacyWorkRes.json()).code, "DOMESTIC_LLM_LOCKED");
+
+  let fetchCalls = [];
+  await withWorkerFetch(async (url) => {
+    fetchCalls.push(String(url));
+    return new Response("<html><body>短正文</body></html>", { status: 200, headers: { "Content-Type": "text/html" } });
+  }, async () => {
+    for (const badUrl of [
+      "http://127.0.0.1/secret",
+      "http://[::ffff:127.0.0.1]/admin",
+      "http://169.254.169.254/latest/meta-data/",
+      "http://100.64.0.1/internal",
+      "http://2130706433/admin"
+    ]) {
+      const ssrfRes = await callWorker(env, "/api/fetch", { body: { url: badUrl } });
+      assert.equal(ssrfRes.status, 400, `${badUrl} 必须被 SSRF 拦截`);
+    }
+    const pubRes = await callWorker(env, "/api/fetch", { body: { url: "https://hospital.example/notice" } });
+    assert.equal(pubRes.status, 200);
+    const pubBody = await pubRes.json();
+    assert.equal(pubBody.read_ok, false);
+    assert.equal(fetchCalls.some((u) => u.includes("r.jina.ai")), false);
+  });
+});
+
+test("前后端 AI 契约统一：患者码入口走 /api/ai/chat，院方角色走 /api/chat，生产禁止 clear-test", async () => {
+  const read = (name) => readFile(new URL("../" + name, import.meta.url), "utf8");
+  const idxHtml = await read("frontend/index.html");
+  const staffHtml = await read("frontend/staff.html");
+
+  assert.match(idxHtml, /const endpoint = hasPatientAccess \? '\/api\/ai\/chat' : '\/api\/chat';/);
+  assert.match(idxHtml, /CARE_API_BASE \+ '\/api\/ai\/chat'/);
+  assert.match(idxHtml, /隐私说明与数据去向/);
+  assert.match(staffHtml, /api\('\/api\/chat'/);
+
+  const prodEnv = { ...careEnv(), ADMIN_KEY: "test-admin-key-001", APP_ENV: "production", TEST_MODE: "1" };
+  const loginRes = await callWorker(prodEnv, "/api/admin/login", { method: "POST", body: { key: "test-admin-key-001" }, token: "" });
+  const { token: adminToken } = await loginRes.json();
+  const clearRes = await callWorker(prodEnv, "/api/admin/clear-test", { method: "POST", token: adminToken, body: { confirm: "CLEAR-TEST" } });
+  assert.equal(clearRes.status, 403);
+  assert.equal((await clearRes.json()).code, "NOT_TEST_ENV");
+
+  const doNs = new MemoryDoNamespace();
+  const stub = doNs.get(doNs.idFromName("parity-task"));
+  assert.equal(typeof stub.fetch, "function");
+});
+
+test("公开配置不泄露 tk，并发续费确认与并发事件去重不重复生效，外链图迁移给出警示，Cron 为 5 分钟", async () => {
+  const wrangler = await readFile(new URL("../wrangler.toml", import.meta.url), "utf8");
+  assert.match(wrangler, /crons\s*=\s*\["\*\/5 \* \* \* \*"\]/);
+
+  const { migrateLegacyCatalog } = await import("../care-catalog.js");
+  const migrated = migrateLegacyCatalog({
+    n: "迁移测试医院",
+    l: "https://external.example/logo.png",
+    show: [{
+      service_id: "svcExt", name: "测试项目", department: "内科", price: "20元",
+      clinic_hours: "周一上午", booking_channel: "现场挂号",
+      image_url: "https://external.example/card.png",
+      steps: Array.from({ length: 7 }, (_, i) => ({ t: "步骤" + (i + 1) }))
+    }]
+  });
+  assert.ok(migrated.warnings.some((w) => w.includes("院徽") && w.includes("外部图片地址")));
+  assert.ok(migrated.warnings.some((w) => w.includes("svcExt") && w.includes("外部图片地址")));
+
+  const env = { ...careEnv(), ADMIN_KEY: "test-admin-key-002", CARE_TASKS: new MemoryDoNamespace() };
+  const secretTk = "a".repeat(64);
+  const catalogWithTk = { ...makeCatalog("v1"), tk: secretTk, up: "https://hospital.example/events" };
+  env.KV.seed("care:catalog:tenant1", catalogWithTk);
+  const accessTok = "patient-secret-check-001";
+  env.KV.seed("access:" + accessTok, { tenant_id: "tenant1", status: "active", expires_at: Date.now() + 3600000 });
+  const initialExpiry = Date.now() + 30 * 86400000;
+  env.KV.seed("sub:tenant1", { tenant_id: "tenant1", status: "active", plan: "month", expires_at: initialExpiry });
+
+  const pubRes = await callWorker(env, `/api/public/access?tenant_id=tenant1&token=${accessTok}`, { method: "GET", token: "" });
+  assert.equal(pubRes.status, 200);
+  const pubText = await pubRes.text();
+  assert.equal(pubText.includes(secretTk), false, "公开接口绝不能下发 tk 凭证");
+  assert.equal(Object.hasOwn(JSON.parse(pubText).config, "tk"), false);
+
+  const renewTok = "renew-concurrent-001";
+  env.KV.seed("renew:" + renewTok, {
+    tenant_id: "tenant1", plan: "year", plan_label: "年约", status: "pending_confirm",
+    created_at: Date.now() - 1000, scanned_at: Date.now() - 500, scanned_by: "staff1"
+  });
+  const adminTok = (await (await callWorker(env, "/api/admin/login", { method: "POST", body: { key: "test-admin-key-002" }, token: "" })).json()).token;
+  const [c1, c2] = await Promise.all([
+    callWorker(env, "/api/admin/renewals/confirm", { method: "POST", token: adminTok, body: { token: renewTok } }),
+    callWorker(env, "/api/admin/renewals/confirm", { method: "POST", token: adminTok, body: { token: renewTok } })
+  ]);
+  const statuses = [c1.status, c2.status].sort((a, b) => a - b);
+  assert.deepEqual(statuses, [200, 409]);
+  const updatedSub = await env.KV.get("sub:tenant1", "json");
+  const expectedMin = initialExpiry + 360 * 86400000;
+  const expectedMax = initialExpiry + 370 * 86400000;
+  assert.ok(updatedSub.expires_at >= expectedMin && updatedSub.expires_at <= expectedMax, "并发续费只能延长期限一次");
+
+  const dupId = "ev-concurrent-0001";
+  const evPayload = {
+    tenant_id: "tenant1",
+    access: accessTok,
+    events: [{ id: dupId, device_id: "0123456789abcdef", kind: "journey", occurred_at: new Date().toISOString(), activity: "并发去重测试" }]
+  };
+  const [e1, e2] = await Promise.all([
+    callWorker(env, "/api/public/events", { method: "POST", body: evPayload, token: "" }),
+    callWorker(env, "/api/public/events", { method: "POST", body: evPayload, token: "" })
+  ]);
+  assert.equal(e1.status, 200);
+  assert.equal(e2.status, 200);
+  const b1 = await e1.json(), b2 = await e2.json();
+  const totalAccepted = b1.accepted.length + b2.accepted.length;
+  const totalSkipped = b1.skipped.length + b2.skipped.length;
+  assert.equal(totalAccepted, 1);
+  assert.equal(totalSkipped, 1);
+  const storedEvents = (await env.KV.list({ prefix: "ev:tenant1:" })).keys;
+  assert.equal(storedEvents.length, 1);
+});
+

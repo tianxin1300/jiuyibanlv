@@ -3,187 +3,26 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import worker from "./worker.js";
-import { CareTask } from "./care.js";
+import { MemoryKV, MemoryDoNamespace } from "./memory-stores.js";
 import { validateCareCatalog } from "./care-catalog.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-class MemoryKV {
-  constructor() {
-    this.data = new Map();
-    this.metadata = new Map();
-    this.expirations = new Map();
-  }
-
-  _pruneIfExpired(key) {
-    const exp = this.expirations.get(key);
-    if (exp && Date.now() > exp) {
-      this.data.delete(key);
-      this.metadata.delete(key);
-      this.expirations.delete(key);
-      return true;
-    }
-    return false;
-  }
-
-  async get(key, type = "text") {
-    if (this._pruneIfExpired(key) || !this.data.has(key)) return null;
-    const value = this.data.get(key);
-    if (value == null) return null;
-    const toBytes = () =>
-      value instanceof Uint8Array
-        ? value
-        : new TextEncoder().encode(String(value));
-    if (type === "json") {
-      const str =
-        value instanceof Uint8Array
-          ? new TextDecoder().decode(value)
-          : String(value);
-      return JSON.parse(str);
-    }
-    if (type === "arrayBuffer") {
-      const bytes = toBytes();
-      return bytes.buffer.slice(
-        bytes.byteOffset,
-        bytes.byteOffset + bytes.byteLength
-      );
-    }
-    if (type === "stream") {
-      const bytes = toBytes();
-      return new ReadableStream({
-        start(controller) {
-          controller.enqueue(bytes);
-          controller.close();
-        },
-      });
-    }
-    return value instanceof Uint8Array
-      ? new TextDecoder().decode(value)
-      : String(value);
-  }
-
-  async put(key, value, options = {}) {
-    const stored =
-      value instanceof ArrayBuffer
-        ? new Uint8Array(value.slice(0))
-        : ArrayBuffer.isView(value)
-          ? new Uint8Array(
-              value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength)
-            )
-          : String(value);
-    this.data.set(key, stored);
-    this.metadata.set(key, options.metadata ? { ...options.metadata } : null);
-    if (options.expirationTtl && Number.isFinite(Number(options.expirationTtl))) {
-      this.expirations.set(key, Date.now() + Number(options.expirationTtl) * 1000);
-    } else if (options.expiration && Number.isFinite(Number(options.expiration))) {
-      this.expirations.set(key, Number(options.expiration) * 1000);
-    } else {
-      this.expirations.delete(key);
-    }
-  }
-
-  async delete(key) {
-    this.data.delete(key);
-    this.metadata.delete(key);
-    this.expirations.delete(key);
-  }
-
-  async list({ prefix = "", limit = 1000, cursor } = {}) {
-    const matching = [];
-    for (const key of this.data.keys()) {
-      if (this._pruneIfExpired(key)) continue;
-      if (key.startsWith(prefix)) {
-        matching.push({
-          name: key,
-          metadata: this.metadata.get(key) || null,
-        });
-      }
-    }
-    const start = cursor ? Number(cursor) || 0 : 0;
-    const cap = Math.max(1, Math.min(1000, Number(limit) || 1000));
-    const slice = matching.slice(start, start + cap);
-    const nextCursor = start + slice.length < matching.length ? String(start + slice.length) : undefined;
-    return {
-      keys: slice,
-      list_complete: !nextCursor,
-      ...(nextCursor ? { cursor: nextCursor } : {}),
-    };
-  }
-
-  async getWithMetadata(key, type = "text") {
-    const value = await this.get(key, type);
-    return {
-      value,
-      metadata: value == null ? null : this.metadata.get(key) || null,
-    };
-  }
+const IS_PRODUCTION =
+  String(process.env.APP_ENV || "").toLowerCase() === "production" ||
+  String(process.env.NODE_ENV || "").toLowerCase() === "production";
+if (IS_PRODUCTION && process.env.ENABLE_LOCAL_PREVIEW === "1") {
+  throw new Error("Refusing to enable local preview demo sessions in production.");
 }
-
-class MemoryStorage {
-  constructor() {
-    this.data = new Map();
-    this.tail = Promise.resolve();
-  }
-
-  async get(key) {
-    return this.data.has(key) ? structuredClone(this.data.get(key)) : undefined;
-  }
-
-  async put(key, value) {
-    this.data.set(key, structuredClone(value));
-  }
-
-  async transaction(callback) {
-    const run = async () => {
-      const staged = new Map();
-      const txn = {
-        get: async (key) =>
-          staged.has(key) ? structuredClone(staged.get(key)) : this.get(key),
-        put: async (key, value) => {
-          staged.set(key, structuredClone(value));
-        },
-      };
-      const result = await callback(txn);
-      for (const [key, value] of staged) {
-        this.data.set(key, structuredClone(value));
-      }
-      return result;
-    };
-    const result = this.tail.then(run, run);
-    this.tail = result.then(
-      () => {},
-      () => {}
-    );
-    return result;
-  }
-}
-
-class MemoryDoNamespace {
-  constructor() {
-    this.objects = new Map();
-  }
-
-  idFromName(name) {
-    return name;
-  }
-
-  get(name) {
-    if (!this.objects.has(name)) {
-      const instance = new CareTask({ storage: new MemoryStorage() });
-      this.objects.set(name, {
-        fetch: (input, init) =>
-          instance.fetch(input instanceof Request ? input : new Request(input, init)),
-      });
-    }
-    return this.objects.get(name);
-  }
-}
+const ENABLE_LOCAL_PREVIEW = !IS_PRODUCTION && process.env.DISABLE_LOCAL_PREVIEW !== "1";
 
 const env = {
   ...process.env,
   APP_ENV: process.env.APP_ENV || "development",
-  ADMIN_KEY: process.env.ADMIN_KEY || "preview-admin-2026",
+  ADMIN_KEY: ENABLE_LOCAL_PREVIEW
+    ? (process.env.ADMIN_KEY || "preview-admin-2026")
+    : (process.env.ADMIN_KEY === "preview-admin-2026" ? "" : (process.env.ADMIN_KEY || "")),
   GEMINI_KEYS: process.env.GEMINI_KEYS || process.env.GEMINI_API_KEY || "",
   KV: new MemoryKV(),
   CARE_TASKS: new MemoryDoNamespace(),
@@ -641,7 +480,9 @@ async function seedLocalPreviewData(kv) {
   }
 }
 
-await seedLocalPreviewData(env.KV);
+if (ENABLE_LOCAL_PREVIEW) {
+  await seedLocalPreviewData(env.KV);
+}
 
 const app = express();
 app.disable("x-powered-by");
@@ -657,6 +498,9 @@ app.get("/deploy-config.js", (_req, res) => {
 });
 
 app.get("/api/preview/demo-session", async (_req, res) => {
+  if (!ENABLE_LOCAL_PREVIEW) {
+    return res.status(404).json({ ok: false, msg: "本地演示会话未启用" });
+  }
   await ensurePreviewSessions(env.KV);
   res.setHeader("Cache-Control", "no-store");
   res.json({
@@ -830,7 +674,7 @@ function buildPortalBodyHelper(active) {
   const isStaff = active === "staff";
   const tip = isStaff
     ? "当前为本地预览沙箱，数据与线上隔离（线上真实账号不能直接在此登录）。本地演示账号：demo-r3 / 密码：demo123456"
-    : "当前为本地预览沙箱，密钥与线上 Cloudflare Secrets 隔离。本地演示密钥：" + String(env.ADMIN_KEY);
+    : "当前为本地预览沙箱，密钥与线上 Cloudflare Secrets 隔离；请点击下方按钮或使用本地环境变量 ADMIN_KEY 登录。";
   const btnText = isStaff ? "一键免密进入演示工作台" : "一键免密进入演示控制台";
   return `<script>(function(){
   var lo=document.getElementById('logout');
@@ -867,21 +711,23 @@ function buildPortalBodyHelper(active) {
 function sendHtmlPage(fileName, active) {
   const filePath = path.join(frontendDir, fileName);
   return async (req, res) => {
-    if (active === "patient" || active === "staff" || active === "console") {
-      await ensurePreviewSessions(env.KV);
-    }
     let html = fs.readFileSync(filePath, "utf8");
-    const headBoot = buildPortalHeadBootstrap(active);
-    if (headBoot) {
-      html = html.includes("</head>") ? html.replace("</head>", headBoot + "</head>") : headBoot + html;
-    }
-    const bodyHelper = buildPortalBodyHelper(active);
-    if (bodyHelper) {
-      html = html.includes("</body>") ? html.replace("</body>", bodyHelper + "</body>") : html + bodyHelper;
-    }
-    if (active && req.query.embed !== "1") {
-      const dock = buildPreviewDock(active);
-      html = html.includes("</body>") ? html.replace("</body>", dock + "</body>") : html + dock;
+    if (ENABLE_LOCAL_PREVIEW) {
+      if (active === "patient" || active === "staff" || active === "console") {
+        await ensurePreviewSessions(env.KV);
+      }
+      const headBoot = buildPortalHeadBootstrap(active);
+      if (headBoot) {
+        html = html.includes("</head>") ? html.replace("</head>", headBoot + "</head>") : headBoot + html;
+      }
+      const bodyHelper = buildPortalBodyHelper(active);
+      if (bodyHelper) {
+        html = html.includes("</body>") ? html.replace("</body>", bodyHelper + "</body>") : html + bodyHelper;
+      }
+      if (active && req.query.embed !== "1") {
+        const dock = buildPreviewDock(active);
+        html = html.includes("</body>") ? html.replace("</body>", dock + "</body>") : html + dock;
+      }
     }
     res.type("text/html; charset=utf-8");
     res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
@@ -914,8 +760,8 @@ app.use((req, res, next) => {
 });
 
 const PORT = Number(process.env.PORT) || 3000;
-const HOST = "0.0.0.0";
+const HOST = process.env.HOST || (process.env.LOCAL_ONLY === "1" ? "127.0.0.1" : "0.0.0.0");
 
 app.listen(PORT, HOST, () => {
-  console.log(`就医伴侣 server listening on http://${HOST}:${PORT}`);
+  console.log(`就医伴侣 server listening on http://${HOST}:${PORT} (local_preview=${ENABLE_LOCAL_PREVIEW ? "on" : "off"})`);
 });

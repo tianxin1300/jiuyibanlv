@@ -9,11 +9,12 @@ export { CareHttpError } from "./care-catalog.js";
 // 患者内容只在 Worker 内脱敏；国内模型与原有海外兜底共用这一份清洗后的 messages。
 export function redactCareText(value) {
   let text = String(value == null ? "" : value);
-  text = text.replace(/(患者姓名|病人姓名|联系人姓名|姓名)(\s*[:：=]\s*)[\p{L}·•.\-]{1,32}/gu, "$1$2[姓名已脱敏]");
+  text = text.replace(/(住院号|门诊号|病历号|就诊号|医保卡号|就诊卡号|卡号)(\s*[:：=]\s*)[A-Za-z0-9._-]{4,32}/g, "$1$2[卡号已脱敏]");
   text = text.replace(/(家庭住址|户籍地址|通讯地址|联系地址|现住址|住址|地址)(\s*[:：=]\s*)[^\r\n，,。；;]{1,120}/g, "$1$2[地址已脱敏]");
   text = text.replace(/(病床号|病床|床号|床位)(\s*[:：=]\s*)[^\s\r\n，,。；;]{1,30}/g, "$1$2[床位已脱敏]");
+  text = text.replace(/(患者姓名|病人姓名|联系人姓名|就诊人姓名|受检者姓名|就诊人|受检者|姓名)(\s*[:：=]\s*)(?:(?!(?:的)?(?:住院号|门诊号|病历号|就诊号|医保卡号|就诊卡号|卡号|身份证|手机号|电话|地址|床号|床位))[\p{L}·•.\-]){1,32}/gu, "$1$2[姓名已脱敏]");
   text = text.replace(/(^|[^0-9A-Za-z])\d{6}(?:\d{8}\d{3}[0-9Xx]|\d{6}\d{3})(?![0-9A-Za-z])/g, "$1[身份证已脱敏]");
-  text = text.replace(/(^|\D)1[3-9]\d{9}(?!\d)/g, "$1[手机号已脱敏]");
+  text = text.replace(/(^|\D)(?:\+?86[\s-]?)?1[3-9]\d[\s-]?\d{4}[\s-]?\d{4}(?!\d)/g, "$1[手机号已脱敏]");
   text = text.replace(/(?:北京市|天津市|上海市|重庆市|[\u4e00-\u9fa5]{2,8}(?:省|自治区)|[\u4e00-\u9fa5]{2,12}(?:区|县))[\u4e00-\u9fa5A-Za-z0-9-]{2,100}?\d+(?:[-–—]\d+)*号(?:[\u4e00-\u9fa5A-Za-z0-9-]{0,20}(?:室|栋|单元|楼))?/g, "[地址已脱敏]");
   text = text.replace(/[A-Za-z]?\d{1,6}(?:[-–—]\d{1,4})?床(?:位|号)?/g, "[床位已脱敏]");
   return text;
@@ -262,7 +263,79 @@ export class CareTask {
     if (url.pathname === "/create" && request.method === "POST") return this.create(body.task);
     if (url.pathname === "/read" && request.method === "POST") return this.read(body.actor);
     if (url.pathname === "/advance" && request.method === "POST") return this.advance(body.actor, body.input, body.idempotency_key);
+    if (url.pathname === "/ledger/claim-renewal" && request.method === "POST") return this.claimRenewal(body.token);
+    if (url.pathname === "/ledger/finish-renewal" && request.method === "POST") return this.finishRenewal(body.token, body.outcome);
+    if (url.pathname === "/ledger/claim-events" && request.method === "POST") return this.claimEvents(body.ids);
+    if (url.pathname === "/ledger/finish-events" && request.method === "POST") return this.finishEvents(body.committed, body.release);
     return internalJson({ ok: false, msg: "任务存储接口不存在", code: "NOT_FOUND" }, 404);
+  }
+
+  async claimRenewal(rawToken) {
+    const token = String(rawToken == null ? "" : rawToken).trim();
+    if (!token) return internalJson({ ok: false, code: "INVALID_RENEWAL", msg: "续费二维码标识不正确" }, 422);
+    const now = Date.now();
+    const result = await this.state.storage.transaction(async (txn) => {
+      const existing = await txn.get("renew:" + token);
+      if (existing && existing.state === "confirmed") {
+        return { status: 409, body: { ok: false, claimed: false, code: "RENEWAL_NOT_READY", msg: "该续费已经确认" } };
+      }
+      if (existing && existing.state === "in_flight" && now - Number(existing.at || 0) < 60000) {
+        return { status: 409, body: { ok: false, claimed: false, code: "RENEWAL_IN_PROGRESS", msg: "该续费正在确认中，请勿重复提交" } };
+      }
+      const lock = await txn.get("renew:tenant_lock");
+      if (lock && now - Number(lock.at || 0) < 60000) {
+        return { status: 409, body: { ok: false, claimed: false, code: "RENEWAL_IN_PROGRESS", msg: "该医院正在处理其他续费确认，请稍后重试" } };
+      }
+      await txn.put("renew:tenant_lock", { token, at: now });
+      await txn.put("renew:" + token, { state: "in_flight", at: now });
+      return { status: 200, body: { ok: true, claimed: true } };
+    });
+    return internalJson(result.body, result.status);
+  }
+
+  async finishRenewal(rawToken, outcome) {
+    const token = String(rawToken == null ? "" : rawToken).trim();
+    if (!token) return internalJson({ ok: false }, 422);
+    await this.state.storage.transaction(async (txn) => {
+      const lock = await txn.get("renew:tenant_lock");
+      if (lock && lock.token === token) await txn.delete("renew:tenant_lock");
+      if (outcome === "confirmed") {
+        await txn.put("renew:" + token, { state: "confirmed", at: Date.now() });
+      } else {
+        await txn.delete("renew:" + token);
+      }
+    });
+    return internalJson({ ok: true });
+  }
+
+  async claimEvents(rawIds) {
+    const ids = Array.isArray(rawIds) ? rawIds.map((x) => String(x || "").trim()).filter(Boolean).slice(0, 60) : [];
+    const now = Date.now();
+    const result = await this.state.storage.transaction(async (txn) => {
+      const claimed = [], duplicates = [];
+      for (const id of ids) {
+        const rec = await txn.get("ev:" + id);
+        if (rec && (rec.state === "committed" || (rec.state === "in_flight" && now - Number(rec.at || 0) < 60000))) {
+          duplicates.push(id);
+          continue;
+        }
+        await txn.put("ev:" + id, { state: "in_flight", at: now });
+        claimed.push(id);
+      }
+      return { ok: true, claimed, duplicates };
+    });
+    return internalJson(result);
+  }
+
+  async finishEvents(committedRaw, releaseRaw) {
+    const committed = Array.isArray(committedRaw) ? committedRaw.map((x) => String(x || "").trim()).filter(Boolean) : [];
+    const release = Array.isArray(releaseRaw) ? releaseRaw.map((x) => String(x || "").trim()).filter(Boolean) : [];
+    const now = Date.now();
+    await this.state.storage.transaction(async (txn) => {
+      for (const id of committed) await txn.put("ev:" + id, { state: "committed", at: now });
+      for (const id of release) await txn.delete("ev:" + id);
+    });
+    return internalJson({ ok: true });
   }
 
   async create(task) {

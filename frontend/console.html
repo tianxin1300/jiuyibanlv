@@ -390,6 +390,7 @@ tr:last-child td{border-bottom:0}
       <button class="tab" role="tab" data-tab="tokens" aria-selected="false">旧 Token</button>
       <button class="tab" role="tab" data-tab="audit" aria-selected="false">审计日志</button>
       <button class="tab" role="tab" data-tab="backups" aria-selected="false">备份恢复</button>
+      <button class="tab" role="tab" data-tab="schedules" aria-selected="false">定时任务</button>
     </nav>
   </div>
 
@@ -405,6 +406,7 @@ tr:last-child td{border-bottom:0}
         <button class="side-btn" type="button" data-tab="tokens" aria-selected="false"><span>旧 Token（兼容）</span></button>
         <button class="side-btn" type="button" data-tab="audit" aria-selected="false"><span>审计日志</span></button>
         <button class="side-btn" type="button" data-tab="backups" aria-selected="false"><span>备份与恢复</span></button>
+        <button class="side-btn" type="button" data-tab="schedules" aria-selected="false"><span>定时任务</span></button>
       </nav>
     </aside>
 
@@ -555,6 +557,23 @@ tr:last-child td{border-bottom:0}
         <div class="tw"><table><thead><tr><th>备份 ID</th><th>时间</th><th>范围</th><th>条目</th><th>大小</th><th>操作</th></tr></thead><tbody id="tbBackups"></tbody></table></div>
         <div id="emptyBackups" class="empty" hidden>还没有备份快照</div>
       </section>
+
+      <section class="panel" id="panel-schedules" hidden>
+        <div class="panel-hd"><h2>定时任务（AI 自动执行）</h2></div>
+        <div class="ledger">
+          <p class="hint">由 Cloudflare Cron 触发器按北京时间自动执行（可由右上角「✦ AI 助手」一句话创建，也可在此手动创建、暂停或立即执行）。</p>
+          <div class="ledger-form">
+            <div><label for="schedTitle">任务标题</label><input id="schedTitle" placeholder="如：每日医院巡检汇总"></div>
+            <div><label for="schedTime">执行时间（北京时间 HH:MM）</label><input id="schedTime" value="09:00" placeholder="09:00"></div>
+            <div><label for="schedRepeat">重复周期</label><select id="schedRepeat"><option value="daily">每天</option><option value="weekdays">工作日</option><option value="weekly">每周</option><option value="once">单次</option></select></div>
+            <div><label for="schedPrompt">执行指令</label><input id="schedPrompt" placeholder="到点时让 AI 执行什么内容"></div>
+            <button id="schedAdd" class="btn" type="button">创建定时任务</button>
+          </div>
+          <p id="schedMsg" class="msg" role="status"></p>
+        </div>
+        <div class="tw"><table><thead><tr><th>ID</th><th>任务标题</th><th>时间 / 重复</th><th>状态</th><th>上次运行与结果</th><th>操作</th></tr></thead><tbody id="tbSchedules"></tbody></table></div>
+        <div id="emptySchedules" class="empty" hidden>还没有定时任务，可在上方创建或直接让 AI 助手新建</div>
+      </section>
     </main>
   </div>
 </div>
@@ -665,7 +684,7 @@ tr:last-child td{border-bottom:0}
       api('/api/admin/overview'), api('/api/admin/tenants'),
       api('/api/admin/access'), api('/api/admin/renewals'),
       api('/api/admin/audit'), api('/api/admin/backups'), api('/api/admin/staff'),
-      api('/api/admin/tokens')
+      api('/api/admin/tokens'), api('/api/tasks/schedules').catch(function () { return { ok: false, data: { items: [] } }; })
     ]).then(function (r) {
       var o = (r[0].data && r[0].data.counts) || {};
       $('cTenants').textContent = o.tenants == null ? '—' : o.tenants;
@@ -686,11 +705,17 @@ tr:last-child td{border-bottom:0}
       renderBackups((r[5].data && r[5].data.rows) || []);
       renderStaff((r[6].data && r[6].data.staff) || []);
       renderTokens((r[7].data && r[7].data.tokens) || []);
+      renderSchedules((r[8].data && r[8].data.items) || []);
     }).catch(function (e) {
       if (!sess) showLogin(e.message || '请先登录');
       else toast(e.message || '加载失败');
     });
   }
+  window.addEventListener('care:console-refresh', function () {
+    if (!sess) return;
+    loadAll();
+    loadStaff($('staffQ') ? $('staffQ').value.trim() : '');
+  });
 
   function subscriptionChip(s) {
     var state = String(s || '').toLowerCase();
@@ -958,6 +983,70 @@ tr:last-child td{border-bottom:0}
       loadAll();
     }).catch(function () { setBkMsg('网络异常，恢复失败', false); });
   });
+  var SCHED_REPEAT = { daily: '每天', weekdays: '工作日', weekly: '每周', once: '单次' };
+  function setSchedMsg(t, ok) {
+    var el = $('schedMsg'); if (!el) return;
+    el.textContent = t || '';
+    el.className = 'msg' + (t ? (ok ? ' ok' : ' err') : '');
+  }
+  function renderSchedules(rows) {
+    if (!$('tbSchedules')) return;
+    $('tbSchedules').innerHTML = (Array.isArray(rows) ? rows : []).map(function (t) {
+      var st = t.enabled ? '<span class="chip ok">已启用</span>' : '<span class="chip">已暂停</span>';
+      var rep = SCHED_REPEAT[t.repeat] || t.repeat || 'daily';
+      var res = t.last_run_at ? (fmt(t.last_run_at) + (t.last_result ? ' · ' + String(t.last_result).slice(0, 60) : '')) : '尚未运行';
+      return '<tr><td data-label="ID" class="mono">' + esc(t.id) + '</td><td data-label="任务标题"><b>' + esc(t.title || '未命名') + '</b></td><td data-label="时间 / 重复">' + esc(t.time || '—') + ' · ' + esc(rep) + '</td><td data-label="状态">' + st + '</td><td data-label="上次结果">' + esc(res) + '</td><td data-label="操作"><button class="btn ghost small" type="button" data-sched-run="' + esc(t.id) + '">立即运行</button> <button class="btn ghost small" type="button" data-sched-toggle="' + esc(t.id) + '" data-sched-next="' + (t.enabled ? '0' : '1') + '">' + (t.enabled ? '暂停' : '启用') + '</button> <button class="btn danger-ghost small" type="button" data-sched-del="' + esc(t.id) + '">删除</button></td></tr>';
+    }).join('');
+    if ($('emptySchedules')) $('emptySchedules').hidden = Array.isArray(rows) && rows.length > 0;
+  }
+  function loadSchedules() {
+    api('/api/tasks/schedules').then(function (r) {
+      if (r.ok && r.data && r.data.ok) renderSchedules(r.data.items || []);
+    }).catch(function () {});
+  }
+  if ($('schedAdd')) $('schedAdd').addEventListener('click', function () {
+    var title = $('schedTitle').value.trim(), time = $('schedTime').value.trim(), repeat = $('schedRepeat').value, prompt = $('schedPrompt').value.trim() || title;
+    if (!title) { setSchedMsg('请填写任务标题', false); return; }
+    $('schedAdd').disabled = true; setSchedMsg('正在创建…', true);
+    api('/api/tasks/schedules', { method: 'POST', body: JSON.stringify({ title: title, time: time, repeat: repeat, prompt: prompt }) }).then(function (r) {
+      $('schedAdd').disabled = false;
+      if (!r.ok || !r.data || !r.data.ok) { setSchedMsg((r.data && r.data.msg) || '创建失败', false); return; }
+      $('schedTitle').value = ''; $('schedPrompt').value = '';
+      setSchedMsg('已创建定时任务：' + r.data.task.title, true);
+      loadSchedules();
+    }).catch(function () { $('schedAdd').disabled = false; setSchedMsg('网络异常', false); });
+  });
+  if ($('tbSchedules')) $('tbSchedules').addEventListener('click', function (e) {
+    var runBtn = e.target.closest('[data-sched-run]');
+    if (runBtn) {
+      var rid = runBtn.getAttribute('data-sched-run');
+      runBtn.disabled = true; setSchedMsg('正在执行…', true);
+      api('/api/tasks/schedules/' + encodeURIComponent(rid) + '/run', { method: 'POST', body: '{}' }).then(function (r) {
+        runBtn.disabled = false;
+        setSchedMsg((r.data && r.data.result) ? ('执行结果：' + String(r.data.result).slice(0, 120)) : ((r.data && r.data.msg) || '执行完成'), !!(r.ok && r.data && r.data.ok));
+        loadSchedules();
+      }).catch(function () { runBtn.disabled = false; setSchedMsg('执行失败', false); });
+      return;
+    }
+    var togBtn = e.target.closest('[data-sched-toggle]');
+    if (togBtn) {
+      var tid = togBtn.getAttribute('data-sched-toggle'), en = togBtn.getAttribute('data-sched-next') === '1';
+      api('/api/tasks/schedules/' + encodeURIComponent(tid), { method: 'PATCH', body: JSON.stringify({ enabled: en }) }).then(function (r) {
+        setSchedMsg((r.ok && r.data && r.data.ok) ? (en ? '已启用' : '已暂停') : ((r.data && r.data.msg) || '操作失败'), !!(r.ok && r.data && r.data.ok));
+        loadSchedules();
+      }).catch(function () { setSchedMsg('网络异常', false); });
+      return;
+    }
+    var delBtn = e.target.closest('[data-sched-del]');
+    if (delBtn) {
+      var did = delBtn.getAttribute('data-sched-del');
+      if (!confirm('删除这个定时任务？')) return;
+      api('/api/tasks/schedules/' + encodeURIComponent(did), { method: 'DELETE' }).then(function (r) {
+        setSchedMsg((r.ok && r.data && r.data.ok) ? '已删除定时任务' : ((r.data && r.data.msg) || '删除失败'), !!(r.ok && r.data && r.data.ok));
+        loadSchedules();
+      }).catch(function () { setSchedMsg('网络异常', false); });
+    }
+  });
   function renderStaff(rows) {
     $('tbStaff').innerHTML = rows.map(function (s) {
       return '<tr><td data-label="账号" class="mono">' + esc(s.username) + '</td><td data-label="院方">' + (s.staff ? '<span class="chip ok">已开通</span>' : '<span class="chip">普通账号</span>') + '</td><td data-label="岗位" class="mono">' + esc((s.roles || []).join(' ') || '—') + '</td><td data-label="医院" class="mono">' + esc((s.tenant_ids || []).join(' ') || '—') + '</td><td data-label="操作"><button class="btn ghost small" type="button" data-staff="' + esc(s.username) + '" data-roles="' + esc((s.roles || []).join(',')) + '" data-tenants="' + esc((s.tenant_ids || []).join(',')) + '">编辑</button></td></tr>';
@@ -1125,9 +1214,10 @@ tr:last-child td{border-bottom:0}
       document.querySelectorAll('[data-tab]').forEach(function (x) {
         x.setAttribute('aria-selected', String(x.getAttribute('data-tab') === name));
       });
-      ['tenants', 'access', 'renewals', 'tokens', 'staff', 'config', 'audit', 'backups'].forEach(function (k) {
+      ['tenants', 'access', 'renewals', 'tokens', 'staff', 'config', 'audit', 'backups', 'schedules'].forEach(function (k) {
         $('panel-' + k).hidden = k !== name;
       });
+      if (name === 'schedules') loadSchedules();
     });
   });
 
@@ -1258,81 +1348,43 @@ tr:last-child td{border-bottom:0}
   <div class="ca-ft"><textarea id="caInput" placeholder="按一下 ✦ 有什么拿不准？"></textarea><button id="caSend">发送</button></div>
 </div>
 <script>window.__CA_HINT__=[
-"你正在协助**平台管理员**使用就医伴侣「管理控制台」（console.html）。以下是**页面真实存在**的卡片、按钮和字段，按 DOM 从上到下顺序排列。回答必须基于这些真实元素，不能编造不存在的功能。",
+"你是就医伴侣「开发者管理控制台」（console.html）唯一且全权限的 AI 智能助手。下面严格列出本页面真实区域、卡片结构、信息密度、全部权限工具与三端联动流程，回答和操作必须 100% 立足以下事实。",
 "",
-"=== 登录卡片（login-card） ===",
-"· 字段：管理员密钥（placeholder=输入 Cloudflare Secrets 中的 ADMIN_KEY）",
-"· 按钮：登录",
-"· 权限：只有 Cloudflare ADMIN_KEY 或 admin 角色能进；医院工作人员**用 staff.html，不用这个页面**",
+"=== 一、页面布局与信息密度 ===",
+"1. 登录前（#login）：仅管理员密钥输入框 + 「登录」按钮（2 小时临时会话，连错 5 次锁定 10 分钟）。",
+"2. 登录后顶部栏（.top-in）：左为「管理控制台」，右为会话提示 + 顶栏操作区（🔔 提醒铃铛 + 「✦ AI 助手」+「刷新」+「退出」）。",
+"3. 概览统计区（#statsWrap）：默认展示 4 项核心指标（医院租户 / 生效医院 / 待确认续期 / 患者有效期二维码）；点右上角「展开全部 11 项」可再展开 7 项次要指标（到期医院 / 医院续费二维码 / 已确认续期 / 院方登录 / 备份快照 / 审计记录 / 旧 Token）。",
+"4. 导航布局：电脑端使用左侧竖向导航（#sideNav），手机/平板使用顶部横向标签栏（.tabs），共 9 个功能分区：",
+"   (1) 医院列表（panel-tenants）：表格列出每家医院的 tenant_id、版本档位（通用版 basic：全功能无智能端；智能版 up：含 AI 智能端，支持一键「切至智能版 / 切至通用版」）、订阅状态、方案、到期时间、患者/续费二维码数、旧 Token、目录配置状态。",
+"   (2) 患者有效期二维码（panel-access）：选医院 + 有效期（trial7 试用 7 天 / quarter 3 个月 / year 1 年）+ 档位（basic/up）点「生成患者二维码」；展示二维码图与链接，支持「复制链接」。注意：同院发新码会自动撤销旧 active 码！下方明细表含扫码次数与有效期。",
+"   (3) 医院续费二维码（panel-renewals）：选医院 + 续期方案点「生成续费二维码」；生成后给院方在 staff.html「订阅与续费」扫码登记（pending_confirm），管理员再点「确认续期」才生效延长期限（纯台账，不发生真实扣款）。",
+"   (4) 院方人员（panel-staff）：搜索账号；给已在患者端注册的账号分配 tenant_id 与岗位（R1 患者陪伴 / R2 商务讲解 / R3 配置交付 / R4 发布审计 / R5 前台核销 / R6 医务法务）；支持「保存开通」与「停用院方权限」。",
+"   (5) 医院配置（台账，panel-config）：输入 tenant_id 点「读取」，可直接编辑完整医院目录 JSON 并「校验并保存」（供批量导入或审核覆盖）。",
+"   (6) 旧 Token（兼容，panel-tokens）：兼容旧版入口，查看脱敏 Token 或输入密钥临时显示 30 秒完整 Token。",
+"   (7) 审计日志（panel-audit）：支持筛选「业务操作 / 全部有效记录 / 仅登录退出」与关键词检索，并有「清理无效/登录冗余」按钮。",
+"   (8) 备份与恢复（panel-backups，高风险区）：支持指定医院或全部生成快照「立即备份」、按院恢复备份（会自动先建 pre-restore 回滚点）、清除测试数据（仅 test 环境）、清除该院数据（不可逆删除 KV+R2，必须输入完整 tenant_id 二次确认）。",
+"   (9) 定时任务（panel-schedules）：创建/查看/立即运行/暂停恢复/删除基于 Cron 自动执行的定时任务（按北京时间 HH:MM 重复运行）。",
 "",
-"=== 登录后 H2 分区（电脑端左侧导航 / 平板与手机端顶部标签页） ===",
-"【H2: 医院列表】",
-"   · 按钮：刷新、切至通用版 / 切至智能版",
-"   · 作用：查看所有租户（医院）的 tenant_id、版本档位（通用版 basic：全功能无智能端；智能版 up：全功能+AI 智能端）、订阅状态、有效期方案、到期时间",
+"=== 二、你的全链路权限（可直接代办，不局限仅回答） ===",
+"只要管理员已登录本控制台，你可以直接通过工具调用后台接口执行全部控制台功能：",
+"· 医院与档位：查询医院列表、切换医院版本档位（basic ↔ up）、查询 11 项运营概览。",
+"· 二维码全管：查询并直接生成「患者有效期二维码」（返回含访问链接 url，自动带出期限与档位）、查询并生成「医院续费二维码」、直接「确认续期」。",
+"· 院方人员管理：查询账号列表、直接开通或修改院方用户的 R1-R6 岗位与医院权限、停用院方权限（停用前系统要求回复「确认」）。",
+"· 目录与旧 Token：读取/校验保存医院目录配置、查询旧 Token 脱敏列表。",
+"· 审计与备份：查看/筛选审计日志、清理登录冗余日志、查看备份快照、立即创建备份；高风险动作（按院恢复、清除该院数据、清除测试数据）会触发确认门控。",
+"· 提醒与定时任务：直接创建/查看/完成/删除顶部 🔔 浏览器提醒，并直接创建/查看/暂停恢复/立即运行/删除 Cron 定时任务（也会同步显示在「定时任务」标签页）。",
+"· 语音与朗读：输入框上方自带「语音输入」麦克风和「朗读回复」喇叭按钮，支持全程语音对话并自动播报新回复和到点提醒。",
 "",
-"【H2: 患者有效期二维码】",
-"   · 字段：医院（tenant_id，placeholder=如 hosp-demo-001）、有效期方案（7 天 / 3 个月 / 365 天）、版本档位（智能版 / 通用版）",
-"   · 按钮：生成患者二维码、复制链接",
-"   · 关键：同院发新码自动撤销旧码（旧 access token 立即失效）；选定版本档位会同步应用到该医院",
+"=== 三、三端（console → staff → index）连接与操作步骤 ===",
+"· 管理控制台（console.html，仅平台管理员）：1) 确定/新建医院租户与档位 → 2) 到「院方人员」为医院管理员分配 R3（必要时配 R1-R6）→ 3) 到「患者有效期二维码」生成患者链接/二维码 → 4) 到「备份与恢复」定期「立即备份」→ 5) 医院到期前在「医院续费二维码」发码并在院方扫码后点「确认续期」。",
+"· 院方工作台（staff.html，仅已开通医院账号）：用 R3 在「医院配置」录入医院资料、服务项目与恰好 7 步流程并「保存并发布」；可管理「本院人员」、在「月报与事件」导出业务月报、用 R5 在「前台核销台账」现场核销、在「订阅与续费」扫码登记续费。",
+"· 患者端（index.html，扫描患者二维码进入）：加载已发布医院配置（basic 通用版无 AI 端；up 智能版启用 AI 陪诊、术语/方言翻译、到院导诊地图与七步任务）；患者档案默认存在本机浏览器，只有患者主动开启上传开关才向院方上报匿名/实名打卡。",
 "",
-"【H2: 医院续费二维码】",
-"   · 字段：医院（tenant_id）",
-"   · 按钮：生成续费二维码、确认续期",
-"   · 当前状态：模拟续费，未接真实支付；扫码后管理员手动点「确认续期」才生效",
-"",
-"【H2: 旧 Token（兼容）】",
-"   · 字段：医院 tenant_id",
-"   · 按钮：显示完整 Token、复制链接",
-"   · 作用：向后兼容旧 ZIP 的 up/tk 入口，新项目用患者码 access，不推荐新患者用",
-"",
-"【H2: 院方人员】",
-"   · 搜索框（placeholder=搜索账号，留空只看已开通的院方人员）",
-"   · 按钮：保存开通、停用院方权限",
-"   · 字段：账号（placeholder=对方注册的用户名）、医院 tenant_id",
-"   · 作用：给医院工作人员分配 R1-R6 角色；R3 才能改目录和发码",
-"",
-"【H2: 医院配置（台账打通）】",
-"   · 字段：医院租户 tenant_id（placeholder=如 hosp-demo-001）",
-"   · 按钮：读取、校验并保存",
-"   · 作用：把外部台账（如旧 ZIP 里的 gen.html 导出 JSON）导入 KV，给目录做批量导入",
-"",
-"【H2: 审计日志】",
-"   · 内容：所有目录修改、图片上传、二维码生成、备份恢复、清除操作都有一行",
-"   · 每条记录包含：操作者 / IP / 时间 / 动作类型 / 对象（tenant_id、access token 已脱敏）",
-"",
-"【H2: 备份与恢复】——**最高风险区**",
-"   · 字段：医院 tenant_id（留空=全部备份；恢复/清除必须填写）",
-"   · 按钮：立即备份、按院恢复、清除测试数据、清除该院数据",
-"   · **恢复流程**：按院恢复时，系统**自动先生成一份 pre-restore 回滚快照**，恢复出问题可一键回到恢复前",
-"   · **两类清除**：",
-"     - 清除测试数据：只在 APP_ENV=test 时可用；生产环境灰色禁用；安全",
-"     - 清除该院数据：**生产可用，但会真删那家医院的全部 KV+R2**；必须输入完整 tenant_id 二次确认，不能撤销（误操作靠之前的立即备份救）",
-"",
-"【H2: 显示完整 Token】",
-"   · 内容：仅用于临时调试，不要分享截图",
-"",
-"=== 你现在可以直接执行的操作（不只是教步骤） ===",
-"已登录管理员时，你可以直接调用后台接口替用户完成操作（每次做一件，做完简短汇报结果）：",
-"· 生成患者码（生成患者有效期二维码，同院发新码自动撤销旧 active 码）",
-"· 生成续费码、确认续期",
-"· 立即备份（全部或指定 tenant_id）",
-"· 查询：医院列表、统计概览、患者码列表、审计日志、院方人员、某院配置",
-"· 提醒：创建/查看/完成/删除提醒，到点在浏览器弹通知",
-"· **危险操作**（清除该院数据 / 从备份恢复 / 清除测试数据）：你提出后系统会先拦下，让用户回复「确认」；用户确认后才真正执行。清除该院数据和恢复都要二次确认，不可撤销——必须明确提醒后果。",
-"用户没给 tenant_id / plan 等关键信息时先问清楚，绝不编造 tenant_id、token 或查询结果。",
-"",
-"=== 典型操作流程（从零到跑通一家医院） ===",
-"a) 登录 → b) 医院列表里确认租户已启用 → c) 切到「患者有效期二维码」选 365 天档生成患者码 → d) 切到「院方人员」给医院分配至少 1 个 R3 账号 → e) 等医院在 staff.html 填好目录并保存发布 → f) 切到「备份与恢复」点「立即备份」留底 → g) 试点到期前切到「医院续费二维码」续期。",
-"",
-"=== 红线（必须明确提醒） ===",
-"* 这个控制台只有平台管理员能进；医院工作人员一律用 staff.html，不要给他们这个页面地址。",
-"* 任何「清除」按钮在生产环境（APP_ENV=production）都会要求输入**完整 tenant_id** 二次确认；没看到这个提示就绝对不能点。",
-"* 「清除该院数据」会真删那家医院的全部数据，**不能撤销**；误操作的唯一救星是之前做过「立即备份」。",
-"* 恢复操作会自动先建 pre-restore 回滚点，出问题立即回到恢复前——这个机制是自动的，但别把恢复操作本身也搞砸。",
-"* 绝不替租户删除其病历/报告/诊断；医疗删除**只在患者端由患者自己触发**，服务端只删服务器上的摘要与专项快照（DELETE /api/medical/data）。",
-"* 二维码同院发新码会撤销旧码；批量发码前先确认这批患者是否真的需要换。",
-"",
-"回答要求：中文、短句、2–3 段；风险操作必须明确提醒「**后果 + 二次确认要求**」；必须引用页面真实存在的按钮/卡片名；结尾给下一步动作（例如「先在『医院列表』确认租户已 active」）。"
+"=== 四、绝对红线 ===",
+"* 没有给出关键参数（如 tenant_id、用户名、方案）时先问清楚，绝不编造链接、token 或结果。",
+"* 同院生成新「患者有效期二维码」会立刻撤销旧 active 码；生成前或汇报时务必明确说明。",
+"* 医疗个人病历永远只在患者本机浏览器，控制台/院方绝不代删或擅自查阅患者未授权病历。",
+"回答要求：中文、结构清晰、短句；直接引用页面真实标签/卡片/按钮名；替管理员执行完写操作后，给出简短结果和具体链接/ID，并告知当前面板已刷新或下一步建议。"
 ].join("\n");</script>
 <script>(function(){
 var HINT=(window.__CA_HINT__||"").trim();
@@ -1343,32 +1395,58 @@ var navBtn=$("caNavBtn"),panel=$("caPanel"),log=$("caLog"),sug=$("caSug"),txt=$(
 function openPanel(){panel.classList.toggle("open");if(panel.classList.contains("open")){txt.focus();render();}}
 navBtn&&navBtn.addEventListener("click",openPanel);
 close.addEventListener("click",function(){panel.classList.remove("open");});
-var his=[{role:"assistant",content:"你好，我是**管理控制台智能助手**。租户/备份/清除这些操作风险高，我帮你核对步骤，但最终由你执行。"}],busy=false;
+var his=[{role:"assistant",content:"你好，我是**管理控制台 AI 智能助手**（全控制台权限已打通）。你可以问我各区域布局步骤，或直接让我**生成患者/续费二维码、开通院方账号、切换版本档位、设置提醒或定时任务、立即备份**。"}],busy=false;
+function escHtml(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[c];});}
+function fmtMsg(s){
+  var parts=String(s==null?"":s).split(/(https?:\/\/[^\s<>"')]+)/g);
+  return parts.map(function(part,idx){
+    if(idx%2===1&&/^https?:\/\//.test(part)){
+      var u=escHtml(part);
+      return '<a href="'+u+'" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline;word-break:break-all">'+u+'</a>';
+    }
+    return escHtml(part).replace(/\*\*([^*]+)\*\*/g,"<b>$1</b>").replace(/\n/g,"<br>");
+  }).join("");
+}
 function render(){
 log.innerHTML="";
-his.forEach(function(m){var d=document.createElement("div");d.className="ca-b "+(m.role==="user"?"u":"a");d.innerHTML=m.content.replace(/\n/g,"<br>");if(m.err)d.setAttribute("data-err","");log.appendChild(d);});
+his.forEach(function(m){var d=document.createElement("div");d.className="ca-b "+(m.role==="user"?"u":"a");d.innerHTML=fmtMsg(m.content);if(m.err)d.setAttribute("data-err","");log.appendChild(d);});
 log.scrollTop=log.scrollHeight;
 sug.innerHTML="";
 if(his.length<=1){
-  [{t:"首次进来做什么？",q:"第一次打开管理控制台，告诉我从零到跑通一家医院需要做哪些事，按顺序列出来"},
-   {t:"清除按钮会删什么？",q:"控制台里「清除」按钮到底会删哪些数据？生产环境能不能碰"},
-   {t:"备份恢复流程？",q:"立即备份、按院恢复、pre-restore 自动创建分别在什么场景用"}
+  [{t:"从零开通医院全流程",q:"我是管理员，告诉我从登录控制台到院方工作台配置、再到患者端扫码使用的完整三端操作步骤"},
+   {t:"生成患者/续费二维码",q:"查一下当前有哪些医院，并告诉我如何生成患者有效期二维码和医院续费二维码"},
+   {t:"设提醒或定时任务",q:"帮我创建一个每天09:00执行的定时任务：汇总各医院运行与续费状态，再加一个10分钟后的浏览器提醒"},
+   {t:"备份与清除红线",q:"控制台里的立即备份、按院恢复、清除测试/该院数据分别怎么用，有什么风险和二次确认要求"}
   ].forEach(function(s){var b=document.createElement("button");b.textContent=s.t;b.addEventListener("click",function(){ask(s.q);});sug.appendChild(b);});
 }
 }
 async function ask(q){
 if(busy||!q.trim())return;
-busy=true;his.push({role:"user",content:q.trim()});var dot=document.createElement("div");dot.className="ca-b a";dot.textContent="正在查…";log.appendChild(dot);log.scrollTop=log.scrollHeight;txt.value="";send.disabled=true;render();
+busy=true;
+var qText=q.trim();
+var history=his.filter(function(m){return !m.err&&(m.role==="user"||m.role==="assistant");}).slice(-8).map(function(m){return{role:m.role,content:m.content};});
+his.push({role:"user",content:qText});
+var dot=document.createElement("div");dot.className="ca-b a";dot.textContent="正在处理…";log.appendChild(dot);log.scrollTop=log.scrollHeight;txt.value="";send.disabled=true;render();
 try{
-  var body={text:q.trim(),chat:"web:console-assistant",assistant_hint:HINT};
-  var token=localStorage.getItem("admin_token")||localStorage.getItem("care_token")||"";
+  var body={text:qText,chat:"web:console-assistant",assistant_hint:HINT,history:history};
+  var token=(function(){try{return sessionStorage.getItem("care.console.sess")||localStorage.getItem("admin_token")||localStorage.getItem("care_token")||"";}catch(e){return "";}})();
   if(token)body.token=token;
   if(window.CA)body.uid=window.CA.uid;
-  var r=await fetch((window.CA?window.CA.base():(window.API_BASE||""))+"/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  var headers={"Content-Type":"application/json"};
+  if(token)headers.Authorization="Bearer "+token;
+  var r=await fetch((window.CA?window.CA.base():(window.API_BASE||""))+"/api/chat",{method:"POST",headers:headers,body:JSON.stringify(body)});
   var j=await r.json().catch(function(){return{};});
-  if(j.ok&&j.reply){his.push({role:"assistant",content:j.reply});dot.remove();if(window.CA)window.CA.refreshReminders();}
-  else{dot.textContent="抱歉，暂时没拿到回复。请稍后再问。";dot.setAttribute("data-err","");}
-}catch(e){dot.textContent="网络好像断了，你切一下网再试。";dot.setAttribute("data-err","");}
+  if(j.ok&&j.reply){
+    var txtOut=String(j.reply);
+    if(j.confirm)txtOut+="\n\n（需要确认："+String(j.confirm)+"）";
+    his.push({role:"assistant",content:txtOut});dot.remove();
+    if(window.CA)window.CA.refreshReminders();
+    if(Array.isArray(j.tools)&&j.tools.length)window.dispatchEvent(new CustomEvent("care:console-refresh"));
+  }else{
+    his.push({role:"assistant",err:1,content:(j&&j.msg)||"抱歉，暂时没拿到回复。请确认已使用管理员密钥登录控制台。"});
+    dot.remove();
+  }
+}catch(e){his.push({role:"assistant",err:1,content:"网络好像断了，你切一下网再试。"});dot.remove();}
 busy=false;send.disabled=false;render();
 }
 send.addEventListener("click",function(){ask(txt.value);});

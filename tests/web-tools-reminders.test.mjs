@@ -1,7 +1,9 @@
 import test, { afterEach } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import worker from "../worker.js";
-import { careEnv } from "./care-test-helpers.mjs";
+import { careEnv, makeCatalog } from "./care-test-helpers.mjs";
 
 const ORIGIN = "https://worker.test";
 function callWorker(env, path, opts = {}) {
@@ -247,3 +249,219 @@ test("患者主面板：提醒意图走 SSE 流式也能返回结果并落库", 
     assert.ok(list.body.items.some((t) => t.text === "喝水"));
   } finally { restore(); }
 });
+
+// ---------- 控制台全权限工具（21 项管理 + 5 项定时任务 + 危险确认）----------
+test("控制台 AI 助手：可生成患者二维码、保存配置、开通/确认停用院方人员并管理定时任务", async () => {
+  const env = llmEnv();
+  env.KV.seed("sub:hosp-new-001", { tenant_id: "hosp-new-001", tier: "up", state: "active", expires_at: Date.now() + 30 * 86400000 });
+  env.KV.seed("user:nurse-a", { salt: "s", hash: "h", care_scopes: [{ tenant_id: "hosp-new-001", profile_id: "default" }] });
+  env.KV.seed("audit:console:2026-01-01:bad", { op: "login", detail: "管理员登录控制台", at: Date.now() - 86400000 });
+
+  // 1) 生成患者码并验证返回链接 + 概览/Token/备份只读工具
+  let restore = mockLlm([
+    '{"tool":"generate_patient_qr","args":{"tenant_id":"hosp-new-001","plan":"year","tier":"up"}}',
+    '{"tool":"get_overview","args":{}}',
+    '{"tool":"list_tokens","args":{}}',
+    '{"tool":"list_backups","args":{}}',
+    '{"tool":"prune_audit","args":{}}',
+    '{"reply":"已生成患者码并完成概览与审计清理"}'
+  ]);
+  try {
+    const r = await jbody(await callWorker(env, "/api/chat", {
+      body: { chat: "web:console-assistant", text: "给 hosp-new-001 发个年码并清理登录日志", token: "admin-token-1", uid: "uid-console-admin" }
+    }));
+    assert.equal(r.status, 200);
+    assert.ok(r.body.ok);
+    assert.deepEqual(r.body.tools, ["generate_patient_qr", "get_overview", "list_tokens", "list_backups", "prune_audit"]);
+    const qrStep = r.body.steps.find((s) => s.tool === "generate_patient_qr");
+    assert.ok(qrStep && qrStep.ok && qrStep.text.includes("access="), "生成患者码应返回访问链接：" + (qrStep && qrStep.text));
+  } finally { restore(); }
+
+  // 2) 保存医院目录配置
+  const cat = makeCatalog("hosp-new-001", { hospital_name: "新测试医院" });
+  restore = mockLlm([
+    JSON.stringify({ tool: "save_config", args: { tenant_id: "hosp-new-001", catalog: cat } }),
+    '{"reply":"配置已保存"}'
+  ]);
+  try {
+    const r = await jbody(await callWorker(env, "/api/chat", {
+      body: { chat: "web:console-assistant", text: "保存 hosp-new-001 配置", token: "admin-token-1", uid: "uid-console-admin" }
+    }));
+    assert.ok(r.body.ok);
+    assert.ok((r.body.tools || []).includes("save_config"));
+    assert.ok(r.body.steps.some((s) => s.tool === "save_config" && s.ok));
+  } finally { restore(); }
+
+  // 3) 开通院方人员 + 停用院方人员危险确认门禁
+  restore = mockLlm([
+    '{"tool":"upsert_staff","args":{"user":"nurse-a","tenant_id":"hosp-new-001","roles":["R3","R5"]}}',
+    '{"tool":"disable_staff","args":{"user":"nurse-a"}}'
+  ]);
+  let r;
+  try {
+    r = await jbody(await callWorker(env, "/api/chat", {
+      body: { chat: "web:console-assistant", text: "先给 nurse-a 开通 R3 R5 再停用", token: "admin-token-1", uid: "uid-console-admin" }
+    }));
+  } finally { restore(); }
+  assert.ok(r.body.ok);
+  assert.ok((r.body.tools || []).includes("upsert_staff"));
+  assert.ok(/确认|危险/.test(r.body.reply));
+  assert.ok(r.body.steps.some((s) => s.tool === "disable_staff" && s.held === true));
+
+  restore = mockLlm([
+    '{"tool":"disable_staff","args":{"user":"nurse-a"},"confirmed":true}',
+    '{"reply":"已停用 nurse-a"}'
+  ]);
+  try {
+    r = await jbody(await callWorker(env, "/api/chat", {
+      body: { chat: "web:console-assistant", text: "确认", token: "admin-token-1", uid: "uid-console-admin" }
+    }));
+  } finally { restore(); }
+  assert.ok(r.body.ok);
+  assert.ok(r.body.steps.some((s) => s.tool === "disable_staff" && s.held === false && s.ok === true));
+
+  // 4) 控制台创建/查看/修改/执行定时任务 + 删除定时任务危险确认
+  restore = mockLlm([
+    '{"tool":"create_schedule","args":{"title":"巡检简报","time":"08:30","repeat":"daily","prompt":"汇总今日医院运行情况"}}',
+    '{"tool":"list_schedules","args":{}}',
+    '{"reply":"定时任务已创建"}'
+  ]);
+  try {
+    r = await jbody(await callWorker(env, "/api/chat", {
+      body: { chat: "web:console-assistant", text: "每天早上8点半定时巡检", token: "admin-token-1", uid: "uid-console-admin" }
+    }));
+  } finally { restore(); }
+  assert.ok(r.body.ok);
+  assert.deepEqual(r.body.tools, ["create_schedule", "list_schedules"]);
+  const tasks = await env.KV.get("tasks:admin:console", "json");
+  assert.ok(Array.isArray(tasks) && tasks.length === 1 && tasks[0].title === "巡检简报");
+  const tid = tasks[0].id;
+
+  restore = mockLlm([
+    JSON.stringify({ tool: "update_schedule", args: { id: tid, enabled: false } }),
+    JSON.stringify({ tool: "run_schedule", args: { id: tid } }),
+    JSON.stringify({ tool: "delete_schedule", args: { id: tid } })
+  ]);
+  try {
+    r = await jbody(await callWorker(env, "/api/chat", {
+      body: { chat: "web:console-assistant", text: "暂停并试跑然后删掉那个任务", token: "admin-token-1", uid: "uid-console-admin" }
+    }));
+  } finally { restore(); }
+  assert.ok(r.body.ok);
+  assert.deepEqual(r.body.tools, ["update_schedule", "run_schedule"]);
+  assert.ok(/确认|危险/.test(r.body.reply));
+  assert.ok(r.body.steps.some((s) => s.tool === "delete_schedule" && s.held === true));
+
+  restore = mockLlm([
+    JSON.stringify({ tool: "delete_schedule", args: { id: tid }, confirmed: true }),
+    '{"reply":"定时任务已删除"}'
+  ]);
+  try {
+    r = await jbody(await callWorker(env, "/api/chat", {
+      body: { chat: "web:console-assistant", text: "确认", token: "admin-token-1", uid: "uid-console-admin" }
+    }));
+  } finally { restore(); }
+  assert.ok(r.body.ok);
+  assert.ok(r.body.steps.some((s) => s.tool === "delete_schedule" && s.held === false && s.ok === true));
+  const afterDel = await env.KV.get("tasks:admin:console", "json");
+  assert.equal((afterDel || []).length, 0);
+});
+
+test("控制台定时任务 REST 接口支持 admin session 且 DOMESTIC_LLM_ONLY 下可立即执行", async () => {
+  const env = { ...llmEnv(), DOMESTIC_LLM_ONLY: "1", DASHSCOPE_KEY: "qwen-test-key" };
+  const restore = mockLlm(["今日巡检已完成：暂无异常告警。"]);
+  try {
+    let r = await jbody(await callWorker(env, "/api/tasks/schedules", {
+      token: "admin-token-1",
+      body: { title: "早间核查", time: "09:00", repeat: "daily", prompt: "生成早间核查摘要" }
+    }));
+    assert.equal(r.status, 200);
+    assert.ok(r.body.ok && r.body.task && r.body.task.id);
+    const id = r.body.task.id;
+
+    r = await jbody(await callWorker(env, "/api/tasks/schedules", { token: "admin-token-1" }));
+    assert.equal(r.status, 200);
+    assert.ok(r.body.items.some((x) => x.id === id));
+
+    r = await jbody(await callWorker(env, "/api/tasks/schedules/" + id + "/run", {
+      method: "POST", token: "admin-token-1", body: {}
+    }));
+    assert.equal(r.status, 200);
+    assert.ok(r.body.ok);
+    assert.ok(String(r.body.result || "").includes("今日巡检已完成"));
+  } finally { restore(); }
+});
+
+test("院方工作台：R3 提醒意图走工具循环，GUIDE 助手支持多轮 history 上下文", async () => {
+  const env = llmEnv();
+  env.KV.seed("sub:hosp-staff-1", { tenant_id: "hosp-staff-1", tier: "up", state: "active", expires_at: Date.now() + 86400000 });
+  env.KV.seed("user:staff-r3", { salt: "s", hash: "h", staff: true, staff_roles: ["R3"], care_scopes: [{ tenant_id: "hosp-staff-1", profile_id: "default" }] });
+  env.KV.seed("token:staff-r3-tok", "staff-r3");
+
+  // 1) R3 角色创建提醒
+  let restore = mockLlm(['{"tool":"create_reminder","args":{"text":"审核新院区目录","when":"明天上午10点"}}', '{"reply":"好的，已记下明天10点提醒你审核目录"}']);
+  try {
+    const r = await jbody(await callWorker(env, "/api/chat", {
+      body: { role: "R3", tenant_id: "hosp-staff-1", text: "提醒我明天上午10点审核新院区目录", token: "staff-r3-tok", uid: "uid-staff-r3" }
+    }));
+    assert.equal(r.status, 200);
+    assert.ok(r.body.ok && (r.body.tools || []).includes("create_reminder"));
+  } finally { restore(); }
+
+  // 2) GUIDE 助手接收 history 并透传到模型消息
+  let capturedMessages = null;
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async function (_url, init) {
+    try { capturedMessages = JSON.parse(init && init.body || "{}").messages; } catch {}
+    return new Response(JSON.stringify({ choices: [{ message: { role: "assistant", content: '{"reply":"R6审核提交后可在版本与审核区一键批准上线"}' } }] }), {
+      status: 200, headers: { "Content-Type": "application/json" }
+    });
+  };
+  try {
+    const r = await jbody(await callWorker(env, "/api/chat", {
+      body: {
+        chat: "web:staff-assistant",
+        tenant_id: "hosp-staff-1",
+        token: "staff-r3-tok",
+        uid: "uid-staff-r3",
+        history: [{ role: "user", content: "怎么修改医院配置" }, { role: "assistant", content: "在配置编辑区修改并提交审核" }],
+        text: "然后怎么上线？",
+        assistant_hint: "院方工作台 6 大分区说明"
+      }
+    }));
+    assert.equal(r.status, 200);
+    assert.ok(r.body.ok);
+    assert.ok(Array.isArray(capturedMessages) && capturedMessages.some((m) => m.role === "user" && m.content.includes("怎么修改医院配置")));
+    assert.ok(capturedMessages[0].content.includes("院方工作台 6 大分区说明"));
+  } finally { globalThis.fetch = origFetch; }
+});
+
+test("三端单助手契约：每端仅保留 1 个 AI 助手并具备页面布局/流程感知与全局提醒/语音支持", () => {
+  const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+  const consoleHtml = fs.readFileSync(path.join(root, "frontend", "console.html"), "utf8");
+  const staffHtml = fs.readFileSync(path.join(root, "frontend", "staff.html"), "utf8");
+  const indexHtml = fs.readFileSync(path.join(root, "frontend", "index.html"), "utf8");
+  const extrasJs = fs.readFileSync(path.join(root, "frontend", "ca-extras.js"), "utf8");
+
+  // 控制台：保留单助手 #caPanel，读取 care.console.sess，含定时任务面板与完整三端导览 hint
+  assert.ok(consoleHtml.includes('id="caPanel"'));
+  assert.ok(consoleHtml.includes('id="panel-schedules"'));
+  assert.ok(consoleHtml.includes('care.console.sess'));
+  assert.ok(consoleHtml.includes('care:console-refresh'));
+  assert.ok(consoleHtml.includes('window.__CA_HINT__') && consoleHtml.includes('9 个功能分区') && consoleHtml.includes('全权限的 AI 智能助手'));
+
+  // 院方工作台：移除浮窗 #caPanel，只保留 #sec-assistant，左侧AI按钮跳转工作台并含 GUIDE 向导
+  assert.equal(staffHtml.includes('id="caPanel"'), false, "staff.html 不应存在重复浮窗 #caPanel");
+  assert.ok(staffHtml.includes('id="sec-assistant"'));
+  assert.ok(staffHtml.includes("switchSection('assistant')"));
+  assert.ok(staffHtml.includes("web:staff-assistant") && staffHtml.includes("GUIDE"));
+  assert.ok(staffHtml.includes('window.__CA_HINT__') && staffHtml.includes('6 大工作区'));
+
+  // 患者端：保留单个 #aich/#aiin 患者助手
+  assert.ok(indexHtml.includes('id="aich"') && indexHtml.includes('id="aiin"'));
+  assert.ok(indexHtml.includes('window.__CA_HINT__') && indexHtml.includes('患者端'));
+
+  // ca-extras.js：支持语音输入与朗读
+  assert.ok(extrasJs.includes('scanDynamic') && extrasJs.includes('speakNew'));
+});
+

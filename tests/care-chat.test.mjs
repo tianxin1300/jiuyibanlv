@@ -334,6 +334,23 @@ test("多段文本消息会脱敏且不改写原消息或非文本片段", () =>
   assert.equal(messages[0].content[0].text, "手机号：13800138000");
 });
 
+test("扩展脱敏规则覆盖历史与当前消息中的就诊人、住院号、医保卡号与带空格/+86手机号", () => {
+  const history = [
+    { role: "user", content: "就诊人：赵敏，住院号：ZY-20260088，联系手机：+86 139-1234-5678" },
+    { role: "assistant", content: "已收到受检者：钱七的医保卡号：YB99887766" }
+  ];
+  const current = { role: "user", content: "补充手机号 138 0013 8000，明天去复诊" };
+  const safe = redactCareMessages([...history, current]);
+  const joined = JSON.stringify(safe);
+  for (const sensitive of ["赵敏", "ZY-20260088", "139-1234-5678", "钱七", "YB99887766", "138 0013 8000"]) {
+    assert.equal(joined.includes(sensitive), false, `${sensitive} 应被脱敏`);
+  }
+  assert.match(safe[0].content, /就诊人：\[姓名已脱敏\]/);
+  assert.match(safe[0].content, /住院号：\[卡号已脱敏\]/);
+  assert.match(safe[1].content, /医保卡号：\[卡号已脱敏\]/);
+  assert.match(safe[2].content, /补充手机号 \[手机号已脱敏\]/);
+});
+
 test("百度千帆优先，OAuth 与聊天请求只收到脱敏消息", async () => {
   const calls = [];
   let overseasCalls = 0;

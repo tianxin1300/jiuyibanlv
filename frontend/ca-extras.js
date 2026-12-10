@@ -128,12 +128,13 @@
   function scanDynamic() {
     var sb = document.querySelector('[data-care="send"]'); if (sb) { var b1 = sb.closest(".bar"); if (b1) injectVoiceButtons(b1, function () { return document.getElementById("careInput"); }); }
     var ab = document.querySelector('[data-act="aisend"]'); if (ab) { var b2 = ab.closest(".bar"); if (b2) injectVoiceButtons(b2, function () { return document.getElementById("aiin"); }); }
+    var sfb = document.getElementById("send"); if (sfb) { var bf = sfb.closest(".bar"); if (bf) injectVoiceButtons(bf, function () { return document.getElementById("text"); }); }
   }
 
   /* ---------- 朗读新回复（按内容去重，经得起页面重渲染）---------- */
   var spokenTexts = new Set(), warmedUp = false;
   function speakNew() {
-    document.querySelectorAll(".ca-b.a, .aib.a, .care-msg.ai").forEach(function (el) {
+    document.querySelectorAll(".ca-b.a, .aib.a, .care-msg.ai, #chat .m.ai").forEach(function (el) {
       var t = (el.innerText || el.textContent || "").trim();
       if (!t || t.length < 2) return;
       if (/^(正在查|正在思考|处理中|…|\.)/.test(t)) return;
@@ -216,6 +217,21 @@
       "#caVoiceModal.ca-vm-light .ca-vm-err{color:#dc2626}",
       "#caVoiceModal.ca-vm-light #caVoiceNo{border-color:#cbd5e1;background:#fff;color:#334155}",
       "#caVoiceModal.ca-vm-light #caVoiceGo{background:var(--accent,#2563eb);box-shadow:none}",
+      "#caBell.ca-bo{background:#fff;border-color:var(--line,#cbd5e1);color:var(--accent,#2563eb);box-shadow:0 2px 8px rgba(15,23,42,.08)}",
+      "#caBell.ca-bo.has{border-color:var(--accent,#2563eb);box-shadow:0 0 0 3px rgba(37,99,235,.15)}",
+      "#caRemPanel.ca-rem-light{background:#fff;border-color:var(--line,#cbd5e1);color:#0f172a;box-shadow:0 20px 50px rgba(15,23,42,.18);color-scheme:light}",
+      "#caRemPanel.ca-rem-light .rm-h b,#caRemPanel.ca-rem-light .rm-t{color:#0f172a}",
+      "#caRemPanel.ca-rem-light .rm-x{background:#f1f5f9;color:#475569}",
+      "#caRemPanel.ca-rem-light input,#caRemPanel.ca-rem-light textarea{background:#f8fafc;border-color:#cbd5e1;color:#0f172a;-webkit-text-fill-color:#0f172a}",
+      "#caRemPanel.ca-rem-light input::placeholder,#caRemPanel.ca-rem-light textarea::placeholder{color:#94a3b8;-webkit-text-fill-color:#94a3b8}",
+      "#caRemPanel.ca-rem-light .rm-q button{background:#f8fafc;border-color:#cbd5e1;color:#1e293b}",
+      "#caRemPanel.ca-rem-light .rm-hint,#caRemPanel.ca-rem-light .rm-empty,#caRemPanel.ca-rem-light .rm-ft,#caRemPanel.ca-rem-light .rm-d.n{color:#64748b}",
+      "#caRemPanel.ca-rem-light .rm-d{color:#2563eb}",
+      "#caRemPanel.ca-rem-light .rm-d::before{background:#f59e0b;box-shadow:none}",
+      "#caRemPanel.ca-rem-light .rm-it{border-bottom-color:#e2e8f0}",
+      "#caRemPanel.ca-rem-light .rm-ok{background:#fff;border-color:#cbd5e1;color:#1e293b}",
+      "#caRemPanel.ca-rem-light .rm-del{background:rgba(220,38,38,.08);border-color:rgba(220,38,38,.3);color:#b91c1c}",
+      ".ca-flash.ca-flash-light{background:#fff!important;color:#0f172a!important;border-color:#cbd5e1!important;box-shadow:0 16px 40px -12px rgba(15,23,42,.22)!important}",
       "@media (prefers-color-scheme:light){",
       "#caBell{background:rgba(255,255,255,.9);border-color:rgba(70,95,200,.3);color:#3f59e6}",
       "#caBell.has{color:#2f46c8;border-color:#5b7cff;box-shadow:0 0 0 3px rgba(91,124,255,.16),0 6px 18px -8px rgba(80,100,255,.6)}",
@@ -245,16 +261,20 @@
     ].join("\n");
     document.head.appendChild(s);
   }
-  var isBackOffice = /(^|\/)(staff|console)(\.html)?\/?$/.test(location.pathname);   // 院方工作台 / 管理控制台不是患者端，不挂「个人提醒」铃铛
+  var isBackOffice = /(^|\/)(staff|console)(\.html)?\/?$/.test(location.pathname);   // 院方工作台 / 管理控制台挂浅色铃铛样式并放进顶栏
   function ensureBell() {
-    if (isBackOffice || document.getElementById("caBell")) return;
+    if (document.getElementById("caBell")) return;
     injectStyle();
     var b = document.createElement("button"); b.id = "caBell"; b.type = "button"; b.title = "提醒";
     b.setAttribute("aria-label", "提醒");
+    if (isBackOffice) b.className = "ca-bo";
     b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><span id="caBellBadge"></span>';
     b.onclick = togglePanel;
-    var host = document.querySelector("#authBar .authbar-in");      // 患者端：放进顶栏，不再悬浮遮挡「退出登录」
-    if (host) host.appendChild(b); else { b.className = "fixed"; document.body.appendChild(b); }
+    var host = document.querySelector("#authBar .authbar-in");
+    var boHost = document.querySelector("#app .top-actions");
+    if (host) host.appendChild(b);
+    else if (boHost) boHost.insertBefore(b, document.getElementById("refresh") || boHost.firstChild);
+    else { b.classList.add("fixed"); document.body.appendChild(b); }
     updateBadge();
   }
   function updateBadge() {
@@ -269,6 +289,7 @@
     if (panelEl()) return;
     injectStyle();
     var p = document.createElement("div"); p.id = "caRemPanel";
+    if (isBackOffice) p.className = "ca-rem-light";
     p.style.display = "none";
     document.body.appendChild(p);
   }
@@ -329,7 +350,7 @@
     setTimeout(function () { speak("提醒：" + t.text, true); }, 1500);
     try { if ("Notification" in window && Notification.permission === "granted") new Notification("就医伴侣提醒", { body: t.text + (t.due ? "（原定 " + t.due + "）" : ""), tag: t.id }); } catch (e) {}
     var flash = document.createElement("div");
-    flash.className = "ca-flash";
+    flash.className = "ca-flash" + (isBackOffice ? " ca-flash-light" : "");
     flash.style.cssText = "position:fixed;left:50%;top:70px;transform:translateX(-50%);background:linear-gradient(160deg,rgba(24,38,122,.98),rgba(10,16,72,.98));color:#eef1ff;border:1px solid rgba(150,166,255,.35);border-left:4px solid #ffe86b;border-radius:14px;padding:11px 16px;box-shadow:0 16px 40px -14px rgba(0,0,40,.8);z-index:8500;max-width:90vw;font-size:14px";
     flash.innerHTML = "<b>提醒</b><div>" + escHtml(t.text) + "</div>";
     document.body.appendChild(flash);
@@ -389,7 +410,6 @@
     scanDynamic();
     speakNew();
     setTimeout(function () { warmedUp = true; }, 2500);
-    if (isBackOffice) return;      // 院方/管理端：只要语音输入/朗读，不拉取、不弹个人提醒，也不申请通知权限
     refreshReminders();
     setTimeout(pollDue, 6000);
     setInterval(pollDue, 45000);

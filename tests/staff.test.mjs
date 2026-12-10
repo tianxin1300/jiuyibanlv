@@ -359,7 +359,8 @@ test("R3 发布后完整同步公开资料且不截断，控制台字段和订�
   for (const key of ["n", "w", "c", "l", "splash", "dept", "tel", "book", "vip", "ann", "pre", "campus", "sched", "dis", "rg", "showRef", "hideRef"]) {
     assert.deepEqual(config[key], stored[key], `${key} 应同步到患者端`);
   }
-  for (const key of ["tier", "trial", "up", "tk", "ai", "icp", "gaba"]) assert.deepEqual(config[key], protectedFields[key]);
+  for (const key of ["tier", "trial", "up", "ai", "icp", "gaba"]) assert.deepEqual(config[key], protectedFields[key]);
+  assert.equal(Object.hasOwn(config, "tk"), false);
   assert.equal(config.show.length, 12);
   assert.equal(config.benefits.length, 12);
   assert.equal(config.jny.length, 24);
@@ -844,6 +845,81 @@ test("患者撤回已上传事件按 device_id 精准删除且备份完整包含
   const evKeys = Object.keys(snap.keys).filter((k) => k.startsWith("ev:tenant1:"));
   assert.equal(evKeys.length, 851); // 850 + 1 (ev-devB-001)
 });
+
+test("gen.html 旧版导出经 /api/staff/catalog/migrate 转换后补全字段即可校验入库", async () => {
+  const env = careEnv();
+  await seedStaff(env, ["R3"], "tenant1", "carol");
+
+  const legacyGenExport = {
+    n: "示范门诊部",
+    w: "辅助整理就诊资料",
+    c: "#0f766e",
+    key: "tenant1",
+    dept: ["口腔科"],
+    show: [
+      {
+        t: "儿童口腔检查",
+        d: "口腔基础检查说明",
+        price: "以门诊公示为准",
+        img: "img/tenant1/oral.jpg",
+        steps: Array.from({ length: 7 }, (_, i) => ({ t: `第${i + 1}步说明`, d: "现场办理" }))
+      }
+    ]
+  };
+  const migRes = await call(env, "/api/staff/catalog/migrate", {
+    method: "POST", token: "carol-token", body: legacyGenExport
+  });
+  assert.equal(migRes.status, 200);
+  const migBody = await migRes.json();
+  assert.equal(migBody.ok, true);
+  assert.ok(migBody.draft.services["svc-1"]);
+  assert.equal(migBody.draft.options["opt-svc-1"], "svc-1");
+
+  // 补齐必填的营业时间、材料与预约渠道后直接通过 R3 发布检验
+  migBody.draft.services["svc-1"].clinic_hours = "周一至周六 08:30-17:30";
+  migBody.draft.services["svc-1"].materials = ["身份证", "医保卡"];
+  migBody.draft.services["svc-1"].booking_channel = "门诊服务台现场或官方小程序预约";
+  const pubRes = await call(env, "/api/staff/config", {
+    method: "PUT", token: "carol-token", body: { tenant_id: "tenant1", catalog: migBody.draft }
+  });
+  assert.equal(pubRes.status, 200);
+});
+
+test("server.js 在生产环境关闭演示会话、默认管理员密钥与页面自动登录注入", async () => {
+  const { spawn } = await import("node:child_process");
+  const port = 39147;
+  const child = spawn(process.execPath, ["server.js"], {
+    cwd: process.cwd(),
+    env: { ...process.env, PORT: String(port), HOST: "127.0.0.1", NODE_ENV: "production", APP_ENV: "production", ADMIN_KEY: "" },
+    stdio: ["ignore", "pipe", "pipe"]
+  });
+  try {
+    await new Promise((resolve, reject) => {
+      const deadline = setTimeout(() => reject(new Error("server.js startup timeout")), 5000);
+      child.stdout.on("data", (d) => {
+        if (String(d).includes("local_preview=off")) { clearTimeout(deadline); resolve(); }
+      });
+      child.once("exit", (code) => { clearTimeout(deadline); reject(new Error("unexpected exit " + code)); });
+    });
+
+    const demoSess = await fetch(`http://127.0.0.1:${port}/api/preview/demo-session`);
+    assert.equal(demoSess.status, 404);
+
+    const html = await (await fetch(`http://127.0.0.1:${port}/console`)).text();
+    assert.equal(html.includes("preview-admin-session"), false);
+    assert.equal(html.includes("一键免密进入"), false);
+
+    const defaultLogin = await fetch(`http://127.0.0.1:${port}/api/admin/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ key: "preview-admin-2026" })
+    });
+    assert.notEqual(defaultLogin.status, 200);
+  } finally {
+    child.kill("SIGTERM");
+  }
+});
+
 
 
 

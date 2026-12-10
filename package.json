@@ -8,8 +8,8 @@
   "scripts": {
     "dev": "node server.js",
     "start": "node server.js",
-    "build": "node --check server.js && node --check worker.js && node --check care.js && node --check care-catalog.js && node --check care-prompts.js",
-    "lint": "node --check server.js && node --check worker.js && node --check care.js && node --check care-catalog.js && node --check care-prompts.js && node --check frontend/deploy-config.js && node --check frontend/qr.js && node --check frontend/ca-extras.js && node --check frontend/sw.js",
+    "build": "node --check server.js && node --check memory-stores.js && node --check worker.js && node --check care.js && node --check care-catalog.js && node --check care-prompts.js",
+    "lint": "node --check server.js && node --check memory-stores.js && node --check worker.js && node --check care.js && node --check care-catalog.js && node --check care-prompts.js && node --check frontend/deploy-config.js && node --check frontend/qr.js && node --check frontend/ca-extras.js && node --check frontend/sw.js",
     "test": "node --test tests/*.test.mjs"
   },
   "engines": {

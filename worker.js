@@ -281,7 +281,7 @@ const WORK_MODELS = {
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type,Authorization,Idempotency-Key",
+  "Access-Control-Allow-Headers": "Content-Type,Authorization,Idempotency-Key,X-Care-Access",
   "Access-Control-Max-Age": "86400"
 };
 const JH = { "Content-Type": "application/json; charset=utf-8", ...CORS };
@@ -576,7 +576,7 @@ function billingPublicConfig(catalog, tenantId) {
     act: catalog.act.map((activity) => ({ ...activity, items: activity.items.map((item) => ({ ...item })) }))
   };
   for (const key of CARE_CONTROL_FIELDS) {
-    if (key !== "tenant_id" && Object.prototype.hasOwnProperty.call(catalog, key)) out[key] = catalog[key];
+    if (key !== "tenant_id" && key !== "tk" && Object.prototype.hasOwnProperty.call(catalog, key)) out[key] = catalog[key];
   }
   return out;
 }
@@ -701,6 +701,90 @@ async function careAiRateLimit(env, token) {
     throw new CareHttpError(503, "患者调用限流记录不可用，请稍后再试", "AI_RATE_LIMIT_UNAVAILABLE");
   }
 }
+async function careMapRateLimit(env, token) {
+  const key = "care-map:" + token + ":" + Math.floor(Date.now() / 60000);
+  try {
+    if (!(await rlOk(env, key, 30))) return false;
+    await rlHit(env, key, 120);
+    return true;
+  } catch {
+    throw new CareHttpError(503, "地图限流记录不可用，请稍后再试", "MAP_RATE_LIMIT_UNAVAILABLE");
+  }
+}
+async function carePlacesAuth(request, env, url, body) {
+  const b = body && typeof body === "object" ? body : {};
+  const user = await userFromReq(request, env, url, String(b.token || "")).catch(() => null);
+  if (user) return { kind: "user", key: user };
+  const accessToken = b.access || b.access_token || request.headers.get("X-Care-Access") || url.searchParams.get("access") || "";
+  if (String(accessToken || "").trim()) {
+    const access = await carePatientAccess(env, accessToken, b.tenant_id || url.searchParams.get("tenant_id"));
+    if (access.error) return { error: access.error };
+    try {
+      if (!(await careMapRateLimit(env, access.token))) {
+        return { error: json({ ok: false, code: "MAP_RATE_LIMITED", msg: "地图查询过于频繁，请一分钟后再试" }, 429) };
+      }
+    } catch (e) {
+      return { error: careFail(e) };
+    }
+    return { kind: "patient", key: "patient:" + access.token, access };
+  }
+  return { error: json({ ok: false, code: "UNAUTHORIZED", msg: "未登录或缺少有效患者访问码" }, 401) };
+}
+const CARE_TRANSLATE_EMERGENCY_RE = /(胸痛|胸闷|呼吸困难|喘不上气|意识不清|意识改变|昏迷|抽搐|大出血|呕血|便血|剧烈腹痛|自杀|轻生|不想活)/;
+function buildCareTranslateMessages({ mode, text, dialect, context }) {
+  const safeText = redactCareText(text);
+  const safeContext = redactCareText(context || "");
+  const ctxLine = safeContext ? "\n补充就诊背景（已脱敏）：" + safeContext : "";
+  if (mode === "dialect_to_std") {
+    const dialectHint = dialect ? String(dialect).slice(0, 40) : "自动识别";
+    const sys = [
+      "你是医院诊室里的「方言与口语转标准就医表达助手」。你不是医生，不能替代医生问诊。",
+      "任务：把患者说的地方方言、俗语、口音转写或零散口述，准确翻译并整理成医生一眼就能看懂的标准简体中文普通话表达。",
+      "硬性红线：",
+      "1. 忠实原意：只整理患者实际提到的部位、感受、持续时间、诱因与伴随情况，绝不脑补、扩写患者没说过的症状，不做医学诊断，不推荐药物或检查。",
+      "2. 急症优先：只要原文涉及胸痛、胸闷、呼吸困难、意识改变、大出血、剧烈腹痛、轻生念头等急症信号，回复第一句必须是“请立即就医或拨打120。”。",
+      "3. 隐私保护：不得回显身份证号、完整手机号、具体住址或住院号。",
+      "输出格式（纯文本分三段，不要 Markdown 代码块）：",
+      "【给医生看的标准普通话】",
+      "（1-2句第一人称清晰陈述，方便患者直接拿给医生看或朗读）",
+      "【方言词句对照说明】",
+      "（简短解释其中方言/口语词对应的通用表达；若全是普通话或含义明确，写“表达清晰，无生僻方言词”；若有歧义，标明“需向患者本人当面确认”）",
+      "【建议可向患者补充确认】",
+      "（最多2个简短问题，如持续时间或诱因）",
+      "末尾固定一行：仅供诊室沟通辅助，请医生向患者本人核实为准。"
+    ].join("\n");
+    return {
+      safeText,
+      messages: [
+        { role: "system", content: sys },
+        { role: "user", content: `方言提示：${dialectHint}${ctxLine}\n患者原话（已脱敏）：\n${safeText}` }
+      ]
+    };
+  }
+  const sys = [
+    "你是医院就医沟通里的「医学用语大白话解释助手」。你不是医生，不作任何临床诊断或治疗决定。",
+    "任务：把医生说的话、检查项目名称、常见医学术语或出院/复诊嘱咐，翻译成老人和家属都能轻松听懂的温暖、清晰、口语化简体中文。",
+    "硬性红线：",
+    "1. 严守医疗边界：只解释术语或检查本身的含义与通用沟通要点，绝对不做疾病诊断、不判断化验单结果是否正常、不预测预后、不建议吃/停/换药、不推荐具体医院或科室。",
+    "2. 急症优先：只要原文涉及胸痛、胸闷、呼吸困难、意识改变、大出血、剧烈腹痛、轻生念头等急症信号，回复第一句必须是“请立即就医或拨打120。”。",
+    "3. 隐私保护：不得回显身份证号、完整手机号、具体住址或住院号；遇到广告禁词不照抄。",
+    "输出格式（纯文本分三段，不要 Markdown 代码块）：",
+    "【大白话意思】",
+    "（1-3句通俗解释医生这句话或这个检查大致在查什么/说什么）",
+    "【复诊或检查前核对】",
+    "（仅给通用核对提醒，如是否需带既往报告、具体空腹/停药要求请以医院检查通知为准，不得编造具体禁忌）",
+    "【下次可以问医生的问题】",
+    "（给2个简短明确的问题，方便患者问医生）",
+    "末尾固定一行：以上仅帮助理解医学用语，不作诊疗结论，具体请以接诊医生为准。"
+  ].join("\n");
+  return {
+    safeText,
+    messages: [
+      { role: "system", content: sys },
+      { role: "user", content: `需要翻译成大白话的医学语言（已脱敏）：${ctxLine}\n${safeText}` }
+    ]
+  };
+}
 function billingAccessOut(rec, origin) {
   const tier = normalizeCareTier(rec.tier || "up");
   return {
@@ -791,18 +875,61 @@ function careEventClean(raw) {
   return { event: out };
 }
 const careEventKey = (tenantId, at, id) => "ev:" + tenantId + ":" + new Date(at).toISOString().slice(0, 7) + ":" + String(at).padStart(13, "0") + ":" + id;
+async function ledgerCall(env, ledgerName, path, body) {
+  if (!env || !env.CARE_TASKS) return null;
+  const stub = env.CARE_TASKS.get(env.CARE_TASKS.idFromName(ledgerName));
+  const response = await stub.fetch("https://care-ledger.internal" + path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body || {})
+  });
+  const data = await response.json().catch(() => ({}));
+  return { status: response.status, data };
+}
 async function careEventSave(env, tenantId, events) {
   const accepted = [], rejected = [], skipped = [];
+  const valid = [], seenInBatch = new Set();
   for (const raw of events) {
     const cleaned = careEventClean(raw);
     if (!cleaned.event) { rejected.push({ id: String(raw && raw.id || "").slice(0, 64), reason: cleaned.reject }); continue; }
     const ev = cleaned.event;
-    const dedupeKey = "evid:" + tenantId + ":" + ev.id;
-    if (await env.KV.get(dedupeKey)) { skipped.push(ev.id); continue; }
-    const at = Date.parse(ev.occurred_at);
-    await env.KV.put(careEventKey(tenantId, at, ev.id), JSON.stringify({ ...ev, tenant_id: tenantId, received_at: Date.now() }), { expirationTtl: 180 * 86400 });
-    await env.KV.put(dedupeKey, "1", { expirationTtl: 180 * 86400 });
-    accepted.push(ev.id);
+    if (seenInBatch.has(ev.id)) { skipped.push(ev.id); continue; }
+    seenInBatch.add(ev.id);
+    valid.push(ev);
+  }
+  if (!valid.length) return { accepted, rejected, skipped };
+  let claimedIds = new Set(valid.map((ev) => ev.id));
+  const claim = await ledgerCall(env, "ledger:events:" + tenantId, "/ledger/claim-events", { ids: valid.map((ev) => ev.id) });
+  if (claim && claim.data && claim.data.ok) {
+    claimedIds = new Set(claim.data.claimed || []);
+    for (const dupId of (claim.data.duplicates || [])) skipped.push(dupId);
+  }
+  const committed = [], failed = [];
+  try {
+    for (const ev of valid) {
+      if (!claimedIds.has(ev.id)) continue;
+      const dedupeKey = "evid:" + tenantId + ":" + ev.id;
+      if (await env.KV.get(dedupeKey)) {
+        skipped.push(ev.id);
+        committed.push(ev.id);
+        continue;
+      }
+      const at = Date.parse(ev.occurred_at);
+      try {
+        await env.KV.put(careEventKey(tenantId, at, ev.id), JSON.stringify({ ...ev, tenant_id: tenantId, received_at: Date.now() }), { expirationTtl: 180 * 86400 });
+        await env.KV.put(dedupeKey, "1", { expirationTtl: 180 * 86400 });
+        accepted.push(ev.id);
+        committed.push(ev.id);
+      } catch (err) {
+        failed.push(ev.id);
+        throw err;
+      }
+    }
+  } finally {
+    const release = [...claimedIds].filter((id) => !committed.includes(id));
+    if (committed.length || release.length) {
+      await ledgerCall(env, "ledger:events:" + tenantId, "/ledger/finish-events", { committed, release }).catch(() => {});
+    }
   }
   return { accepted, rejected, skipped };
 }
@@ -827,6 +954,9 @@ async function careEventWithdraw(env, tenantId, deviceId, eventIds) {
       env.KV.delete(item.key).catch(() => {}),
       env.KV.delete("evid:" + tenantId + ":" + item.id).catch(() => {})
     ]));
+  }
+  if (toDelete.length) {
+    await ledgerCall(env, "ledger:events:" + tenantId, "/ledger/finish-events", { release: toDelete.map((x) => x.id) }).catch(() => {});
   }
   return { deleted: toDelete.length, scanned: keys.length };
 }
@@ -2512,14 +2642,26 @@ const HOT_KEY = "hot_list_cache", HOT_META = "hot_list_meta";
 const bjStamp = (ms) => { const d = new Date(Number(ms) + 8 * 3600e3); return String(d.getUTCMonth() + 1).padStart(2, "0") + "-" + String(d.getUTCDate()).padStart(2, "0") + " " + String(d.getUTCHours()).padStart(2, "0") + ":" + String(d.getUTCMinutes()).padStart(2, "0"); };
 // ===== /v87 =====
 async function execTaskPrompt(t, env) {
-  // 就医版：定时提醒任务直接让模型按 prompt 回答（已去掉热榜 / 连接器抓取）
+  // 就医版：定时提醒任务直接让模型按 prompt 回答（支持纯国内模型与脱敏，已去掉热榜 / 连接器抓取）
   let text = "", status = "ok";
   const q = String(t.prompt || t.title).slice(-12000);
   try {
     const msgs = [{ role: "user", content: q }];
-    const r = await tryAllFree(msgs, env, async () => {}, false); text = r ? r.text : "";
+    const r = await runCareLlm(
+      env,
+      msgs,
+      {},
+      15000,
+      undefined,
+      async (llmEnv, safeMsgs) => {
+        const out = await tryAllFree(safeMsgs, llmEnv, async () => {}, false);
+        return out ? out.text : "";
+      },
+      "auto"
+    );
+    text = String(r || "").trim();
     if (!text) status = "failed";
-  } catch (e) { status = "failed"; text = String(e.message || e); }
+  } catch (e) { status = "failed"; text = String(e && e.message || e); }
   const sk = stripApiLinks(text);
   return { text: sk.text, status, links: sk.links };
 }
@@ -3090,21 +3232,43 @@ function rpHtml(html) {
   return { title: title.slice(0, 120), desc: desc.slice(0, 600), body };
 }
 const RP_LOGIN = /请登录|登录后|扫码登录|登录查看|sign in to|log in to continue|please (log|sign) in/i;
-const rpPrivate = (h) => /^(localhost|0\.0\.0\.0|\[?::1\]?)$/i.test(h) || /\.(local|internal|localhost)$/i.test(h) || /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h);
-async function readPage(target) {
+const isDomesticOnly = (env) => ["1", "true", "yes"].includes(String(env && env.DOMESTIC_LLM_ONLY || "").trim().toLowerCase());
+const rpPrivate = (h) => {
+  const host = String(h || "").trim().toLowerCase().replace(/^\[|\]$/g, "");
+  if (!host) return true;
+  if (/^(localhost|0\.0\.0\.0|::|::1)$/i.test(host)) return true;
+  if (/\.(local|internal|localhost)$/i.test(host)) return true;
+  if (/^(?:\d+|0x[0-9a-f]+|0[0-7]+)$/i.test(host)) return true;
+  if (/^(?:127\.|10\.|0\.|192\.168\.|169\.254\.|172\.(?:1[6-9]|2\d|3[01])\.|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(host)) return true;
+  if (/^(?:::ffff:|fe80:|fc[0-9a-f]{2}:|fd[0-9a-f]{2}:)/i.test(host)) return true;
+  return false;
+};
+async function readPage(target, env = null) {
   let u; try { u = new URL(target); } catch { return { ok: false, status: 400, msg: "链接格式不对" }; }
   if (!/^https?:$/.test(u.protocol) || rpPrivate(u.hostname)) return { ok: false, status: 400, msg: "这个地址不能读取" };
   const fail = (extra) => ({ ok: true, read_ok: false, url: target, user_msg: "这个页面要登录或只能在 App 里打开，读不到正文。可以把正文复制进「我的资料」，再来问我" + (extra ? "（" + extra + "）" : ""), content: "" });
   let direct = null, why = "";
   try {
-    const r = await fetch(target, { headers: { "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36", "Accept": "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5", "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.5" }, signal: T(10000), redirect: "follow" });
-    if (!r.ok) why = "状态 " + r.status;
+    let curUrl = target, r = null;
+    for (let hop = 0; hop < 4; hop++) {
+      const checkUrl = new URL(curUrl);
+      if (!/^https?:$/.test(checkUrl.protocol) || rpPrivate(checkUrl.hostname)) return { ok: false, status: 400, msg: "目标或跳转地址不能读取" };
+      r = await fetch(curUrl, { headers: { "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36", "Accept": "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5", "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.5" }, signal: T(10000), redirect: "manual" });
+      if (r.status >= 300 && r.status < 400) {
+        const loc = r.headers.get("location");
+        if (!loc) break;
+        curUrl = new URL(loc, curUrl).href;
+        continue;
+      }
+      break;
+    }
+    if (!r || !r.ok) why = "状态 " + (r ? r.status : "无响应");
     else {
       const ct = String(r.headers.get("content-type") || "");
       const raw = (await r.text()).slice(0, 1500000);
       if (/text\/plain|json|markdown/i.test(ct) && !/<html/i.test(raw.slice(0, 500))) direct = { title: "", desc: "", body: raw.replace(/\s+\n/g, "\n").trim() };
       else direct = rpHtml(raw);
-      if (/\/login|passport|signin/i.test(r.url || "") ) { direct.body = ""; why = "被跳转到登录页"; }
+      if (/\/login|passport|signin/i.test(r.url || curUrl || "")) { direct.body = ""; why = "被跳转到登录页"; }
     }
   } catch (e) { why = e.message || "直连失败"; }
   const good = (d) => d && (d.body.length >= 300 || (d.desc.length >= 60 && d.body.length >= 80)) && !(d.body.length < 800 && RP_LOGIN.test(d.body));
@@ -3112,6 +3276,7 @@ async function readPage(target) {
     const content = (direct.desc && !direct.body.includes(direct.desc.slice(0, 30)) ? "摘要：" + direct.desc + "\n" : "") + direct.body;
     return { ok: true, read_ok: true, url: target, title: direct.title, content: content.slice(0, RP_MAX), source: "direct" };
   }
+  if (isDomesticOnly(env)) return fail(why || "已锁定纯国内模式，不外发第三方读取");
   // 兜底：Jina Reader（第三方，免费，会执行页面脚本）。带 ticket / token / 密钥 这类参数的链接不外发
   if (/[?&#](ticket|token|key|sig|signature|auth|session|sid|password|pwd|code)=/i.test(target)) return fail("链接里带登录凭证，没有外发给第三方读取");
   try {
@@ -3166,6 +3331,9 @@ async function placeSuggest(env, q) {
   const out = [], notes = [], seen = new Set();
   const push = (x) => { if (!x.name || !Number.isFinite(x.lat) || !Number.isFinite(x.lng)) return; const k = x.name + "|" + x.city + "|" + x.lat.toFixed(3) + "," + x.lng.toFixed(3); if (seen.has(k)) return; seen.add(k); out.push(x); };
   const am = cAmapKit(env), tx = cTencentKit(env), bd = cBaiduKit(env);
+  if (!am && !tx && !(bd && bdPlaceOn(env))) {
+    return { list: [], notes: ["地图检索未配置密钥（AMAP_KEY / TENCENT_MAP_KEY / BAIDU_MAP_AK）"], unconfigured: true };
+  }
   if (am) { try { const j = await am.suggest(q, ""); for (const t of j.tips || []) { const [lng, lat] = String(t.location || "").split(",").map(Number); push({ name: t.name, city: "", district: Array.isArray(t.district) ? "" : String(t.district || ""), address: Array.isArray(t.address) ? "" : String(t.address || ""), lat, lng, cs: "gcj02", src: "高德地图" }); } } catch (e) { notes.push("高德：" + cCl(e.message, 60)); } }
   if (tx) { try { const j = await tx.suggest(q, "全国"); for (const t of j.data || []) push({ name: t.title, city: t.city || t.province || "", district: t.district || "", address: t.address || "", lat: t.location && t.location.lat, lng: t.location && t.location.lng, cs: "gcj02", src: "腾讯地图" }); } catch (e) { notes.push("腾讯：" + cCl(e.message, 60)); } }
   if (bd && bdPlaceOn(env) && out.length < 3) { try { const j = await bd.call("place/v2/suggestion", `query=${cEu(q)}&region=${cEu("全国")}&city_limit=false&output=json&ret_coordtype=bd09ll`); for (const t of j.result || []) push({ name: t.name, city: t.city || "", district: t.district || "", address: t.address || "", lat: t.location && t.location.lat, lng: t.location && t.location.lng, cs: "bd09ll", src: "百度地图" }); } catch (e) { notes.push("百度：" + cCl(String(e.message).split(String(env.BAIDU_MAP_AK)).join("***"), 80)); } }
@@ -3293,19 +3461,27 @@ async function placeNearby(env, keyword, center, radius, catKey, limit) {
 }
 // v66：小地图（服务端带 AK 取图再转给前端，AK 不出现在浏览器里）：高德静态图 → 百度静态图；都不行前端会画示意图
 async function placeStaticMap(env, c, pts) {
-  const ok = (p) => p && p.bd && p.gcj && Number.isFinite(Number(p.bd.lat)) && Number.isFinite(Number(p.gcj.lng));
-  if (!ok(c)) throw new ConnErr("缺少中心坐标", 400);
-  const P = (Array.isArray(pts) ? pts : []).filter(ok).slice(0, 6);
+  const normPt = (p) => {
+    if (p && p.bd && p.gcj && Number.isFinite(Number(p.bd.lat)) && Number.isFinite(Number(p.bd.lng)) && Number.isFinite(Number(p.gcj.lat)) && Number.isFinite(Number(p.gcj.lng))) return p;
+    const lat = Number(p && p.lat), lng = Number(p && p.lng);
+    if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
+      return bothCs(lat, lng, String((p && p.cs) || "bd09ll"));
+    }
+    return null;
+  };
+  const C = normPt(c);
+  if (!C) throw new ConnErr("缺少中心坐标", 400);
+  const P = (Array.isArray(pts) ? pts : []).map(normPt).filter(Boolean).slice(0, 6);
   const amKey = String(env.AMAP_KEY || "").trim(), bdAk = String(env.BAIDU_MAP_AK || "").trim(), tries = [], errs = [];
   if (amKey) {
     const f = (p) => Number(p.gcj.lng).toFixed(6) + "," + Number(p.gcj.lat).toFixed(6);
-    const mk = ["large,0x2d6a3f,0:" + f(c), ...P.map((p, i) => "mid,0xff7a00," + (i + 1) + ":" + f(p))].join("|");
+    const mk = ["large,0x2d6a3f,0:" + f(C), ...P.map((p, i) => "mid,0xff7a00," + (i + 1) + ":" + f(p))].join("|");
     tries.push(["高德", `https://restapi.amap.com/v3/staticmap?size=750*400&scale=2&markers=${encodeURIComponent(mk)}&key=${amKey}`, [amKey]]);
   }
   if (bdAk) {
     const f = (p) => Number(p.bd.lng).toFixed(6) + "," + Number(p.bd.lat).toFixed(6);
     const st = ["l,0,0x2d6a3f", ...P.map((_, i) => "m," + (i + 1) + ",0xff7a00")].join("|");
-    tries.push(["百度", `https://api.map.baidu.com/staticimage/v2?ak=${bdAk}&width=750&height=400&dpiType=ph&copyright=1&markers=${encodeURIComponent([c, ...P].map(f).join("|"))}&markerStyles=${encodeURIComponent(st)}`, [bdAk]]);
+    tries.push(["百度", `https://api.map.baidu.com/staticimage/v2?ak=${bdAk}&width=750&height=400&dpiType=ph&copyright=1&markers=${encodeURIComponent([C, ...P].map(f).join("|"))}&markerStyles=${encodeURIComponent(st)}`, [bdAk]]);
   }
   if (!tries.length) throw new ConnErr("没有配置地图 Key", 500);
   for (const [name, u, secrets] of tries) {
@@ -3717,10 +3893,19 @@ const WORKER_DEFAULT = {
       try { const r = await agCronReminders(e2); if (r.sent || r.msg) console.log("[cron] reminders", JSON.stringify({ sent: r.sent || 0, pending: r.pending || 0, msg: r.msg || "" })); }
       catch (e) { console.error("[cron] reminders failed", e && e.message || e); }
       try { const n = await runDueTasks(e2); console.log("[cron] tasks done", n); } catch (e) { console.error("[cron] tasks failed", e && e.stack || e); }
-      try { const q = await careQrExpire(e2); console.log("[cron] qr", JSON.stringify(q)); } catch (e) { console.error("[cron] qr expire failed", e && e.message || e); }
+      try {
+        const day = new Date().toISOString().slice(0, 10);
+        const qrMarkKey = "cron:qr-expire:" + day;
+        const shouldRunQr = (event && event.cron === "0 16 * * *") || !e2.KV || !(await e2.KV.get(qrMarkKey).catch(() => null));
+        if (shouldRunQr) {
+          const q = await careQrExpire(e2);
+          if (e2.KV) await e2.KV.put(qrMarkKey, "1", { expirationTtl: 86400 }).catch(() => {});
+          console.log("[cron] qr", JSON.stringify(q));
+        }
+      } catch (e) { console.error("[cron] qr expire failed", e && e.message || e); }
       try { const b = await medicalBackupDaily(e2); console.log("[cron] backup", JSON.stringify(b)); } catch (e) { console.error("[cron] backup failed", e && e.message || e); }
     })());
-  }   // 就医版：Cron 只跑到点提醒 + 定时任务（热榜 / 糖果指数 / 早报已移除）
+  }   // 就医版：Cron 每 5 分钟跑到点提醒 + 定时任务，患者码清理与每日备份按日去重
 };
 // ================= v90：Dify 主 Agent 工具层 + Worker Cron 到点提醒（推飞书）=================
 // 变量：FEISHU_APP_ID / FEISHU_APP_SECRET（飞书应用 openmanus，到点提醒用它换 token 再发群消息）、FEISHU_CHAT_ID（可选，指定群；不填则自动用机器人所在的唯一一个群）、AGENT_TOOL_KEY（手动触发 /api/agent/cron/run 用的密钥）、AGENT_USER（你的登录用户名，工具读写的就是这个人的数据）、
@@ -5401,6 +5586,11 @@ function looksLikeReminder(text) {
   if (!t || t.length > 160) return false;
   return /(提醒我|帮我(?:记|设|定|提醒)|给我(?:记|设|定|提醒)|记(?:一?下|个)?提醒|设(?:一?个)?提醒|定(?:一?个)?提醒|到(?:时候|点|时)提醒|别忘了|记得要?)/.test(t);
 }
+function looksLikeSchedule(text) {
+  const t = String(text || "").trim();
+  if (!t || t.length > 200) return false;
+  return /(定时任务|定时执行|每天.{0,14}(?:点|时|:|巡检|总结|检查|提醒|汇报|汇总)|每周.{0,14}(?:点|时|:|巡检|总结|汇报)|工作日.{0,14}(?:点|时|:)|查看定时|暂停定时|恢复定时|删除定时|运行.{0,4}定时)/.test(t);
+}
 async function webActorId(request, env, b) {
   let qUid = ""; try { qUid = new URL(request.url).searchParams.get("uid") || ""; } catch {}   // 前端 api() 把 uid 拼在 URL 上；POST 体里没有时用它兜底
   const uid = String((b && b.uid) || request.headers.get("x-ca-uid") || qUid || "").trim().slice(0, 64);
@@ -5413,10 +5603,11 @@ async function webActorId(request, env, b) {
 async function webPendGet(env, key) { try { return key ? await env.KV.get("webpend:" + key, "json") : null; } catch { return null; } }
 async function webPendSet(env, key, v) { try { if (key) await env.KV.put("webpend:" + key, JSON.stringify(v), { expirationTtl: WEB_PEND_TTL }); } catch {} }
 async function webPendDel(env, key) { try { if (key) await env.KV.delete("webpend:" + key); } catch {} }
-// 进程内调用管理后台接口：复用已有路由的鉴权、逻辑、审计；必须带有效 admin sess。
+// 进程内调用管理后台或定时任务接口：复用已有路由的鉴权、逻辑、审计；必须带有效 sess 或 userTok。
 async function webAdminCall(env, ctx, request, sess, method, path, body) {
   const u = new URL(path, request.url);
-  const headers = { "Content-Type": "application/json", "Authorization": "Bearer " + String(sess || "") };
+  const headers = { "Content-Type": "application/json" };
+  if (sess) headers["Authorization"] = "Bearer " + String(sess);
   const ip = request.headers.get("CF-Connecting-IP"); if (ip) headers["CF-Connecting-IP"] = ip;
   const req = new Request(u.href, { method, headers, body: body ? JSON.stringify(body) : undefined });
   const res = await handle(req, env, ctx);
@@ -5425,44 +5616,98 @@ async function webAdminCall(env, ctx, request, sess, method, path, body) {
 }
 function webAdminText(path, data) {
   if (!data || typeof data !== "object") return "接口返回空";
-  if (data.ok === false) return "失败：" + String(data.msg || data.code || "未知错误").slice(0, 160);
-  if (path === "/api/admin/overview") return "概览：" + JSON.stringify(data.counts || {}).slice(0, 300);
+  if (data.ok === false) return "失败：" + String(data.msg || data.code || "未知错误").slice(0, 180);
+  if (path === "/api/admin/overview") return "概览：" + JSON.stringify(data.counts || {}).slice(0, 360);
   if (path === "/api/admin/tenants") return "租户 " + (data.tenants || []).length + " 家：" + (data.tenants || []).slice(0, 40).map((t) => (t.tenant_id || "") + "(" + (t.tier_label || "智能版") + "/" + (t.subscription_state || t.state || "?") + ")").join("、");
   if (path === "/api/admin/tenants/tier") return "已将 " + (data.tenant_id || "") + " 档位切换为 " + (data.tier_label || data.tier || "");
-  if (path === "/api/admin/access") return "患者码 " + (data.rows || []).length + " 条：" + (data.rows || []).slice(0, 20).map((r) => (r.tenant_id || "") + " " + (r.plan_label || r.plan || "") + " " + (r.state || r.status || "")).join("；");
-  if (path === "/api/admin/renewals") return "续费码 " + (data.rows || []).length + " 条：" + (data.rows || []).slice(0, 20).map((r) => (r.tenant_id || "") + " " + (r.plan_label || r.plan || "") + " " + (r.state || r.status || "")).join("；");
+  if (path === "/api/admin/access") {
+    if (data.record && data.record.tenant_id) {
+      const r = data.record;
+      return "已生成 " + (r.plan_label || r.plan || "") + " 患者有效期二维码：id=" + (r.id || "") + " tenant=" + r.tenant_id + " 档位=" + (r.tier_label || "") + " 状态=" + (r.state || r.status || "") + " 到期=" + (r.expires_at ? agFmt(r.expires_at) : "") + (r.url ? " 链接=" + r.url : "") + "（同院旧 active 码已撤销）";
+    }
+    return "患者码 " + (data.rows || []).length + " 条：" + (data.rows || []).slice(0, 20).map((r) => (r.tenant_id || "") + " " + (r.plan_label || r.plan || "") + " " + (r.state || r.status || "") + (r.id ? " [" + r.id + "]" : "")).join("；");
+  }
+  if (path === "/api/admin/renewals") {
+    if (data.record && data.record.tenant_id) {
+      const r = data.record;
+      return "已生成 " + (r.plan_label || r.plan || "") + " 医院续费二维码：id=" + (r.id || "") + " tenant=" + r.tenant_id + " 状态=" + (r.state || r.status || "") + (r.url ? " 链接=" + r.url : "") + "（需院方在工作台扫码后管理员确认才生效）";
+    }
+    return "续费码 " + (data.rows || []).length + " 条：" + (data.rows || []).slice(0, 20).map((r) => (r.tenant_id || "") + " " + (r.plan_label || r.plan || "") + " " + (r.state || r.status || "") + (r.id ? " [" + r.id + "]" : "")).join("；");
+  }
+  if (path === "/api/admin/renewals/confirm") {
+    const sub = data.subscription || {};
+    return "已确认续期：" + (sub.tenant_id || "") + " 状态=" + (sub.state || "active") + " 新到期=" + (sub.expires_at ? agFmt(sub.expires_at) : "") + "（未发生真实扣款）";
+  }
   if (path === "/api/admin/audit") return "审计 " + (data.rows || []).length + " 条：" + (data.rows || []).slice(0, 10).map((r) => (r.op || "") + " " + String(r.detail || "").slice(0, 40)).join("；");
-  if (path === "/api/admin/staff") return "院方人员 " + (data.staff || []).length + " 人：" + (data.staff || []).slice(0, 30).map((s) => s.username + "(" + (s.roles || []).join(",") + ")").join("、");
-  if (path === "/api/admin/tokens") return "token " + (data.tokens || []).length + " 条";
-  if (path === "/api/admin/backups") return "备份 " + (data.rows || []).length + " 条";
-  if (path === "/api/admin/config") return data.ok ? ("配置 tenant=" + data.tenant_id + " valid=" + data.valid + (data.problem ? " 问题=" + data.problem : "")) : ("读取失败：" + (data.msg || ""));
-  if (data.record && data.record.tenant_id) { const r = data.record; return "已生成 " + (r.plan_label || r.plan || "") + " 患者码：tenant=" + r.tenant_id + " token=" + (r.token || r.ref || "") + " 状态=" + (r.state || r.status || "") + " 到期=" + (r.expires_at ? agFmt(r.expires_at) : "") + "（同院旧 active 码已撤销）"; }
+  if (path === "/api/admin/audit/prune") return "已清理 " + (data.removed || 0) + " 条无效或登录冗余审计日志" + (data.more ? "（还有更多可继续清理）" : "");
+  if (path === "/api/admin/staff") {
+    if (data.user !== undefined) return data.staff ? ("已开通/更新院方人员：" + data.user + " 岗位=" + (data.roles || []).join(",") + " 医院=" + (data.tenant_ids || []).join(",")) : ("已停用院方权限：" + data.user);
+    return "院方人员 " + (data.staff || []).length + " 人：" + (data.staff || []).slice(0, 30).map((s) => s.username + "(" + (s.roles || []).join(",") + "@" + (s.tenant_ids || []).join("/") + ")").join("、");
+  }
+  if (path === "/api/admin/tokens") return "旧 Token " + (data.tokens || []).length + " 条：" + (data.tokens || []).slice(0, 20).map((t) => (t.tenant_id || "") + " " + (t.masked || "") + " " + (t.state || "")).join("；");
+  if (path === "/api/admin/backups") return "备份 " + (data.rows || []).length + " 条：" + (data.rows || []).slice(0, 15).map((b) => (b.id || "") + "(" + (b.tenant_id || "全部") + ")").join("；");
+  if (path === "/api/admin/config") {
+    if (data.catalog) return "配置 tenant=" + data.tenant_id + " valid=" + data.valid + (data.problem ? " 问题=" + data.problem : "") + " 版本=" + (data.catalog.catalog_version || "");
+    if (data.catalog_version) return "已校验并保存医院配置：tenant=" + (data.tenant_id || "") + " 新版本=" + data.catalog_version;
+    return data.ok ? ("配置操作成功 tenant=" + (data.tenant_id || "")) : ("读取失败：" + (data.msg || ""));
+  }
   if (data.subscription) return "订阅：" + JSON.stringify(data.subscription).slice(0, 260);
   if (data.backup) return "备份已创建：" + JSON.stringify(data.backup).slice(0, 200);
-  if (data.msg) return String(data.msg).slice(0, 200);
-  return JSON.stringify(data).slice(0, 360);
+  if (data.msg) return String(data.msg).slice(0, 240);
+  return JSON.stringify(data).slice(0, 400);
 }
-// 管理后台工具：run 返回 {ok, text}
+function webScheduleText(method, path, data) {
+  if (!data || typeof data !== "object") return "定时任务接口返回空";
+  if (data.ok === false) return "失败：" + String(data.msg || data.code || "未知错误").slice(0, 180);
+  if (method === "GET") {
+    const items = Array.isArray(data.items) ? data.items : [];
+    if (!items.length) return "当前没有定时任务";
+    return "定时任务 " + items.length + " 个：" + items.slice(0, 20).map((t) => `[${t.id}] ${t.title} (${t.time} ${t.repeat || "daily"}, ${t.enabled ? "启用" : "已暂停"}${t.last_status ? ", 上次:" + t.last_status : ""})`).join("；");
+  }
+  if (path.endsWith("/run")) return "定时任务已执行（" + (data.status || "ok") + "）：" + String(data.result || data.msg || "已完成").slice(0, 500);
+  if (method === "DELETE") return "已删除定时任务：" + (data.id || "");
+  if (data.task) {
+    const t = data.task;
+    return `定时任务「${t.title}」(id=${t.id}) 已${method === "POST" ? "创建" : "更新"}：每天/周期=${t.repeat} ${t.time} 状态=${t.enabled ? "启用" : "已暂停"}`;
+  }
+  return JSON.stringify(data).slice(0, 300);
+}
+// 管理后台工具：覆盖控制台全部 8 大面板权限（只读查询 + QR生成/续费确认 + 人员开通/停用 + 配置保存 + 审计清理 + 备份恢复/清除）
 const WEB_ADMIN_TOOLS = [
   { name: "list_tenants", desc: "查看所有医院租户（tenant_id、档位、订阅状态、到期）", params: "无", run: (c) => webAdminCall(c.env, c.ctx, c.request, c.sess, "GET", "/api/admin/tenants") },
   { name: "set_tenant_tier", write: true, desc: "切换医院版本档位（通用版 basic：全功能不含智能端；智能版 up：含全部功能及AI智能端）", params: "{tenant_id, tier} tier=basic(通用版)|up(智能版)", run: (c, a) => webAdminCall(c.env, c.ctx, c.request, c.sess, "POST", "/api/admin/tenants/tier", { tenant_id: a && a.tenant_id, tier: a && a.tier }) },
-  { name: "get_overview", desc: "查看控制台统计概览（租户/二维码/审计/备份计数）", params: "无", run: (c) => webAdminCall(c.env, c.ctx, c.request, c.sess, "GET", "/api/admin/overview") },
+  { name: "get_overview", desc: "查看控制台统计概览（租户/二维码/审计/备份共 11 项计数）", params: "无", run: (c) => webAdminCall(c.env, c.ctx, c.request, c.sess, "GET", "/api/admin/overview") },
   { name: "list_access", desc: "查看患者有效期二维码列表", params: "{tenant_id?} 留空看全部", run: (c, a) => webAdminCall(c.env, c.ctx, c.request, c.sess, "GET", "/api/admin/access" + (a && a.tenant_id ? "?tenant_id=" + encodeURIComponent(String(a.tenant_id)) : "")) },
+  { name: "generate_patient_qr", write: true, desc: "生成患者有效期二维码及访问链接（同院发新码自动撤销旧 active 码）", params: "{tenant_id, plan, tier?} plan=trial7|quarter|year; tier=basic|up", run: (c, a) => webAdminCall(c.env, c.ctx, c.request, c.sess, "POST", "/api/admin/access", { tenant_id: a && a.tenant_id, plan: a && a.plan, ...(a && a.tier ? { tier: a.tier } : {}) }) },
+  { name: "list_renewals", desc: "查看医院续费二维码列表", params: "{tenant_id?} 留空看全部", run: (c, a) => webAdminCall(c.env, c.ctx, c.request, c.sess, "GET", "/api/admin/renewals" + (a && a.tenant_id ? "?tenant_id=" + encodeURIComponent(String(a.tenant_id)) : "")) },
+  { name: "generate_renewal_qr", write: true, desc: "生成医院续费二维码及链接（院方在工作台扫码后管理员确认才生效）", params: "{tenant_id, plan} plan=trial7|quarter|year(或trial)", run: (c, a) => webAdminCall(c.env, c.ctx, c.request, c.sess, "POST", "/api/admin/renewals", { tenant_id: a && a.tenant_id, plan: a && a.plan }) },
+  { name: "confirm_renewal", write: true, desc: "确认续期（续费码已被院方扫码登记后执行）", params: "{token} 续费码 token 或 id", run: (c, a) => webAdminCall(c.env, c.ctx, c.request, c.sess, "POST", "/api/admin/renewals/confirm", { token: a && (a.token || a.id) }) },
+  { name: "list_tokens", desc: "查看旧版兼容 Token 列表（脱敏前缀与到期时间）", params: "无", run: (c) => webAdminCall(c.env, c.ctx, c.request, c.sess, "GET", "/api/admin/tokens") },
+  { name: "list_staff", desc: "查看或搜索院方人员及岗位角色", params: "{q?} 留空只看已开通人员", run: (c, a) => webAdminCall(c.env, c.ctx, c.request, c.sess, "GET", "/api/admin/staff" + (a && a.q ? "?q=" + encodeURIComponent(String(a.q)) : "")) },
+  { name: "upsert_staff", write: true, desc: "开通或修改院方人员岗位权限（R1-R6）与所属医院", params: "{user, tenant_id, roles} roles如[\"R3\",\"R5\"]", run: (c, a) => webAdminCall(c.env, c.ctx, c.request, c.sess, "POST", "/api/admin/staff", { user: a && a.user, tenant_id: a && a.tenant_id, roles: Array.isArray(a && a.roles) ? a.roles : [] }) },
+  { name: "disable_staff", write: true, danger: true, confirmFor: (a) => a && a.user, desc: "停用某账号的院方权限（停用后无法登录院方工作台）", params: "{user}", run: (c, a) => webAdminCall(c.env, c.ctx, c.request, c.sess, "POST", "/api/admin/staff", { user: a && a.user, enabled: false }) },
+  { name: "get_config", desc: "读取某医院配置目录（含校验状态与版本）", params: "{tenant_id}", run: (c, a) => webAdminCall(c.env, c.ctx, c.request, c.sess, "GET", "/api/admin/config?tenant_id=" + encodeURIComponent(String((a && a.tenant_id) || ""))) },
+  { name: "save_config", write: true, desc: "校验并保存某医院服务目录 JSON（写入正式 KV）", params: "{tenant_id, catalog}", run: (c, a) => webAdminCall(c.env, c.ctx, c.request, c.sess, "PUT", "/api/admin/config", { tenant_id: a && a.tenant_id, catalog: a && a.catalog }) },
   { name: "list_audit", desc: "查看最近审计日志", params: "无", run: (c) => webAdminCall(c.env, c.ctx, c.request, c.sess, "GET", "/api/admin/audit") },
-  { name: "list_staff", desc: "查看院方人员及角色", params: "无", run: (c) => webAdminCall(c.env, c.ctx, c.request, c.sess, "GET", "/api/admin/staff") },
-  { name: "get_config", desc: "读取某医院配置目录", params: "{tenant_id}", run: (c, a) => webAdminCall(c.env, c.ctx, c.request, c.sess, "GET", "/api/admin/config?tenant_id=" + encodeURIComponent(String((a && a.tenant_id) || ""))) },
-  { name: "generate_patient_qr", write: true, desc: "生成患者有效期二维码（同院发新码自动撤销旧 active 码）", params: "{tenant_id, plan, tier?} plan=trial7|quarter|year; tier=basic|up", run: (c, a) => webAdminCall(c.env, c.ctx, c.request, c.sess, "POST", "/api/admin/access", { tenant_id: a && a.tenant_id, plan: a && a.plan, ...(a && a.tier ? { tier: a.tier } : {}) }) },
-  { name: "generate_renewal_qr", write: true, desc: "生成医院续费二维码（院方扫码后管理员确认才生效）", params: "{tenant_id, plan} plan=trial(试用)|year(年约)", run: (c, a) => webAdminCall(c.env, c.ctx, c.request, c.sess, "POST", "/api/admin/renewals", { tenant_id: a && a.tenant_id, plan: a && a.plan }) },
-  { name: "confirm_renewal", write: true, desc: "确认续期（续费码已被扫码后）", params: "{token} 续费码 token 或 id", run: (c, a) => webAdminCall(c.env, c.ctx, c.request, c.sess, "POST", "/api/admin/renewals/confirm", { token: a && a.token }) },
+  { name: "prune_audit", write: true, desc: "清理无效损坏或历史登录/退出冗余审计日志（保留业务变更记录）", params: "无", run: (c) => webAdminCall(c.env, c.ctx, c.request, c.sess, "POST", "/api/admin/audit/prune", {}) },
+  { name: "list_backups", desc: "查看已有备份快照列表（备份 ID、范围、时间、条数）", params: "无", run: (c) => webAdminCall(c.env, c.ctx, c.request, c.sess, "GET", "/api/admin/backups") },
   { name: "run_backup", write: true, desc: "立即备份（留空=全部，或指定 tenant_id）", params: "{tenant_id?}", run: (c, a) => webAdminCall(c.env, c.ctx, c.request, c.sess, "POST", "/api/admin/backups/run", (a && a.tenant_id) ? { tenant_id: a.tenant_id } : {}) },
   { name: "restore_backup", write: true, danger: true, confirmFor: (a) => a && a.tenant_id, desc: "从备份恢复某医院数据（自动建 pre-restore 回滚点）", params: "{backup_id, tenant_id}（确认后自动填 confirm=tenant_id）", run: (c, a) => webAdminCall(c.env, c.ctx, c.request, c.sess, "POST", "/api/admin/backups/restore", { backup_id: a && a.backup_id, tenant_id: a && a.tenant_id, confirm: a && a.confirm }) },
   { name: "clear_tenant", write: true, danger: true, confirmFor: (a) => a && a.tenant_id, desc: "清除某医院全部数据（不可撤销，会先建快照）", params: "{tenant_id}（确认后自动填 confirm=tenant_id）", run: (c, a) => webAdminCall(c.env, c.ctx, c.request, c.sess, "POST", "/api/admin/clear-tenant", { tenant_id: a && a.tenant_id, confirm: a && a.confirm }) },
   { name: "clear_test", write: true, danger: true, confirmFor: () => "CLEAR-TEST", desc: "清除测试数据（仅 APP_ENV=test 可用）", params: "无（确认后自动填 confirm=CLEAR-TEST）", run: (c, a) => webAdminCall(c.env, c.ctx, c.request, c.sess, "POST", "/api/admin/clear-test", { confirm: a && a.confirm }) },
 ];
+// 定时任务工具：控制台管理员与已登录用户可用，支持创建/查看/修改暂停/立即运行/删除周期性定时任务
+const WEB_SCHEDULE_TOOLS = [
+  { name: "create_schedule", write: true, desc: "创建一个周期或一次性定时任务（由后端 Cron 按北京时间到点自动执行）", params: "{title, time, repeat?, weekday?, date?, prompt?} time=HH:MM(如09:00); repeat=daily|weekdays|weekly|once", run: async (c, a) => { const r = await webAdminCall(c.env, c.ctx, c.request, c.schedTok || c.sess, "POST", "/api/tasks/schedules", { title: a && a.title, time: a && a.time, repeat: (a && a.repeat) || "daily", ...(a && a.weekday != null ? { weekday: a.weekday } : {}), ...(a && a.date ? { date: a.date } : {}), prompt: (a && (a.prompt || a.title)) || "" }); return { ok: r.status >= 200 && r.status < 300 && r.data && r.data.ok !== false, text: webScheduleText("POST", "/api/tasks/schedules", r.data) }; } },
+  { name: "list_schedules", desc: "查看当前已创建的定时任务列表及最近一次执行结果", params: "无", run: async (c) => { const r = await webAdminCall(c.env, c.ctx, c.request, c.schedTok || c.sess, "GET", "/api/tasks/schedules"); return { ok: r.status >= 200 && r.status < 300 && r.data && r.data.ok !== false, text: webScheduleText("GET", "/api/tasks/schedules", r.data) }; } },
+  { name: "update_schedule", write: true, desc: "修改定时任务内容/时间或暂停/恢复执行", params: "{id, enabled?, title?, time?, repeat?, prompt?}", run: async (c, a) => { const id = encodeURIComponent(String((a && a.id) || "")); const p = "/api/tasks/schedules/" + id; const r = await webAdminCall(c.env, c.ctx, c.request, c.schedTok || c.sess, "PATCH", p, a || {}); return { ok: r.status >= 200 && r.status < 300 && r.data && r.data.ok !== false, text: webScheduleText("PATCH", p, r.data) }; } },
+  { name: "run_schedule", write: true, desc: "立即手动执行一次指定定时任务并返回结果", params: "{id}", run: async (c, a) => { const id = encodeURIComponent(String((a && a.id) || "")); const p = "/api/tasks/schedules/" + id + "/run"; const r = await webAdminCall(c.env, c.ctx, c.request, c.schedTok || c.sess, "POST", p, {}); return { ok: r.status >= 200 && r.status < 300 && r.data && r.data.ok !== false, text: webScheduleText("POST", p, r.data) }; } },
+  { name: "delete_schedule", write: true, danger: true, desc: "删除一个定时任务", params: "{id}", run: async (c, a) => { const id = encodeURIComponent(String((a && a.id) || "")); const p = "/api/tasks/schedules/" + id; const r = await webAdminCall(c.env, c.ctx, c.request, c.schedTok || c.sess, "DELETE", p); return { ok: r.status >= 200 && r.status < 300 && r.data && r.data.ok !== false, text: webScheduleText("DELETE", p, r.data) }; } },
+];
 // 提醒工具：所有网页端可用，只操作自己的提醒
 const WEB_REMINDER_TOOLS = [
   { name: "create_reminder", write: true, desc: "创建一个提醒，到点在浏览器通知用户", params: "{text, when} when=明天上午9点 / 10分钟后 / 下周五15:30 / 2026-12-03 09:00；留空 when 只记不提醒", run: async (c, a) => { try { const r = await agTodo(c.env, c.actor, "add", { text: a && a.text, when: a && a.when }); return { ok: true, text: r.msg }; } catch (e) { return { ok: false, text: String(e && e.message || e) }; } } },
-  { name: "list_reminders", desc: "查看当前未完成的提醒", params: "无", run: async (c) => { try { const r = await agTodo(c.env, c.actor, "list", {}); return { ok: true, text: (r.items || []).length ? (r.items || []).map((t) => (t.due ? t.due + " " : "") + t.text).join("；") : "没有待办提醒" }; } catch (e) { return { ok: false, text: String(e && e.message || e) }; } } },
+  { name: "list_reminders", desc: "查看当前未完成的提醒", params: "无", run: async (c) => { try { const r = await agTodo(c.env, c.actor, "list", {}); return { ok: true, text: (r.items || []).length ? (r.items || []).map((t) => `[${t.id}] ` + (t.due ? t.due + " " : "") + t.text).join("；") : "没有待办提醒" }; } catch (e) { return { ok: false, text: String(e && e.message || e) }; } } },
   { name: "done_reminder", write: true, desc: "标记某条提醒已完成", params: "{id}", run: async (c, a) => { try { const r = await agTodo(c.env, c.actor, "done", { id: a && a.id }); return { ok: true, text: r.msg }; } catch (e) { return { ok: false, text: String(e && e.message || e) }; } } },
   { name: "delete_reminder", write: true, desc: "删除某条提醒", params: "{id}", run: async (c, a) => { try { const r = await agTodo(c.env, c.actor, "delete", { id: a && a.id }); return { ok: true, text: r.msg }; } catch (e) { return { ok: false, text: String(e && e.message || e) }; } } },
 ];
@@ -5471,10 +5716,12 @@ function webDangerWhat(tool, args) {
   if (tool === "clear_tenant") return "清除医院「" + (a.tenant_id || "?") + "」的全部数据（不可撤销）";
   if (tool === "restore_backup") return "把医院「" + (a.tenant_id || "?") + "」恢复到备份「" + (a.backup_id || "?") + "」";
   if (tool === "clear_test") return "清除所有测试数据";
+  if (tool === "disable_staff") return "停用「" + (a.user || "?") + "」的院方工作台权限";
+  if (tool === "delete_schedule") return "删除定时任务「" + (a.id || "?") + "」";
   return "执行危险操作 " + tool;
 }
 async function runWebToolChat(o) {
-  const { env, request, ctx, text, sess, actor, tools, hint } = o;
+  const { env, request, ctx, text, sess, schedTok, actor, tools, hint, history } = o;
   const pendKey = sess ? ("sess:" + sess) : (actor ? ("actor:" + actor) : "");
   const sys = "你是就医伴侣网页端的智能助手，用下面的工具替用户办事，做完用简短中文回复结果。\n"
     + "现在（北京时间）：" + webNow() + "。\n\n"
@@ -5484,8 +5731,11 @@ async function runWebToolChat(o) {
     + "工具结果会以「[工具结果] …」发回，你可继续调下一个工具，全部做完再用 reply 简短总结。\n"
     + "【危险操作】带【危险·需确认】的工具：第一次直接调即可，系统会拦下并替你问用户确认；用户下一句同意后，你再调同一工具并带 \"confirmed\":true，执行的是被拦下时的参数。不准自己带 confirmed 绕过确认。\n"
     + "【边界】只能调上面列出的工具；查不到就如实说没查到，不编造 tenant_id / token / 结果；参数缺关键信息先问用户；医疗问题不诊断不替代医生，遇到胸痛/呼吸困难/意识不清等急症提醒立即拨打 120。\n"
-    + (hint ? "\n<assistant_hint>\n" + hint + "\n</assistant_hint>" : "");
-  const msgs = [{ role: "system", content: sys }, { role: "user", content: text }];
+    + (hint ? "\n<assistant_hint>\n" + String(hint).slice(0, 10000) + "\n</assistant_hint>" : "");
+  const past = Array.isArray(history)
+    ? history.filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim()).slice(-8).map((m) => ({ role: m.role, content: String(m.content).slice(0, 2000) }))
+    : [];
+  const msgs = [{ role: "system", content: sys }, ...past, { role: "user", content: text }];
   let pend = pendKey ? await webPendGet(env, pendKey) : null;
   if (pend) {
     msgs[0].content += "\n\n【待确认】你拦下了危险操作 " + pend.tool + "，参数 " + JSON.stringify(pend.args) + "，等用户确认（5 分钟内）。用户这句若表示同意（可以/好/行/确认/是/执行/删吧），就输出 {\"tool\":\"" + pend.tool + "\",\"args\":" + JSON.stringify(pend.args) + ",\"confirmed\":true}；是别的意思就当新任务处理，这条作废。";
@@ -5524,12 +5774,12 @@ async function runWebToolChat(o) {
     if (tool.write) writes++;
     let res;
     try {
-      const rawRes = await tool.run({ env, ctx, request, sess, actor }, d.args || {});
-      // admin 工具返回 {status, data}；reminder 工具已返回 {ok, text}
+      const rawRes = await tool.run({ env, ctx, request, sess, schedTok, actor }, d.args || {});
+      // admin 工具返回 {status, data}；reminder/schedule 工具已返回 {ok, text}
       if (rawRes && typeof rawRes.status === "number") {
         const ok = rawRes.status >= 200 && rawRes.status < 300 && rawRes.data && rawRes.data.ok !== false;
-        res = { ok, text: ok ? webAdminText(tool._path || "", rawRes.data) : ("失败（HTTP " + rawRes.status + "）：" + ((rawRes.data && (rawRes.data.msg || rawRes.data.code)) || "未知错误")) };
         tool._path = tool._path || inferAdminPath(tool.name);
+        res = { ok, text: ok ? webAdminText(tool._path || "", rawRes.data) : ("失败（HTTP " + rawRes.status + "）：" + ((rawRes.data && (rawRes.data.msg || rawRes.data.code)) || "未知错误")) };
       } else {
         res = { ok: !!(rawRes && rawRes.ok), text: (rawRes && rawRes.text) || (rawRes && rawRes.ok ? "成功" : "失败") };
       }
@@ -5541,7 +5791,7 @@ async function runWebToolChat(o) {
   return { reply, steps };
 }
 function inferAdminPath(name) {
-  const m = { list_tenants: "/api/admin/tenants", set_tenant_tier: "/api/admin/tenants/tier", get_overview: "/api/admin/overview", list_access: "/api/admin/access", list_audit: "/api/admin/audit", list_staff: "/api/admin/staff", get_config: "/api/admin/config", generate_patient_qr: "/api/admin/access", generate_renewal_qr: "/api/admin/renewals", confirm_renewal: "/api/admin/renewals/confirm", run_backup: "/api/admin/backups/run", restore_backup: "/api/admin/backups/restore", clear_tenant: "/api/admin/clear-tenant", clear_test: "/api/admin/clear-test" };
+  const m = { list_tenants: "/api/admin/tenants", set_tenant_tier: "/api/admin/tenants/tier", get_overview: "/api/admin/overview", list_access: "/api/admin/access", generate_patient_qr: "/api/admin/access", list_renewals: "/api/admin/renewals", generate_renewal_qr: "/api/admin/renewals", confirm_renewal: "/api/admin/renewals/confirm", list_tokens: "/api/admin/tokens", list_staff: "/api/admin/staff", upsert_staff: "/api/admin/staff", disable_staff: "/api/admin/staff", get_config: "/api/admin/config", save_config: "/api/admin/config", list_audit: "/api/admin/audit", prune_audit: "/api/admin/audit/prune", list_backups: "/api/admin/backups", run_backup: "/api/admin/backups/run", restore_backup: "/api/admin/backups/restore", clear_tenant: "/api/admin/clear-tenant", clear_test: "/api/admin/clear-test" };
   return m[name] || "";
 }
 // 给 admin 工具预先打上 _path，避免循环里每次推断
@@ -5696,7 +5946,7 @@ async function handle(request, env, ctx) {
       const target = String(b.url||"");
       if (!/^https?:\/\//.test(target)) return json({ ok: false, msg: "链接格式不对" }, 400);
       try {
-        const res = await readPage(target);
+        const res = await readPage(target, env);
         if (res.ok === false) return json({ ok: false, msg: res.msg }, res.status || 502);
         return json(res);
       } catch(e) { return json({ ok: false, msg: "抓取失败："+e.message }, 502); }
@@ -5903,9 +6153,15 @@ async function handle(request, env, ctx) {
     // ============ B 定时任务 ============
     // 数据：tasks:<user> = [{id,title,time,timezone,repeat,prompt,enabled,next_run,created_at}]
     async function loadTasks(user) { const t = await env.KV.get("tasks:"+user, "json"); return Array.isArray(t)?t:[]; }
+    async function taskActorOf(bodyToken) {
+      const u = await userFromReq(request, env, url, String(bodyToken || "")).catch(() => null);
+      if (u) return u;
+      const adminSess = await adminSessionUser(env, request, String(bodyToken || ""));
+      return adminSess ? "admin:console" : null;
+    }
     if (path === "/api/tasks/schedules" && request.method === "POST") {
       const b = await request.json().catch(()=>({}));
-      const user = await userFromReq(request, env, url, String(b.token||""));
+      const user = await taskActorOf(b.token);
       if (!user) return json({ ok: false, msg: "未登录，token失效" }, 401);
       const title = String(b.title||b.prompt||"未命名任务").slice(0,100);
       if (!title) return json({ ok: false, msg: "缺少任务标题" }, 400);
@@ -5927,14 +6183,14 @@ async function handle(request, env, ctx) {
       return json({ ok: true, task, note: "任务由 Cron 触发器执行，请确认 Worker 已配置 Cron Trigger（如 */5 * * * *）" });
     }
     if (path === "/api/tasks/schedules" && request.method === "GET") {
-      const user = await userFromReq(request, env, url);
+      const user = await taskActorOf("");
       if (!user) return json({ ok: false, msg: "未登录，token失效" }, 401);
       return json({ ok: true, items: (await loadTasks(user)).map((t) => { if (!t.last_result) return t; const sk = stripApiLinks(t.last_result); return { ...t, last_result: sk.text, last_links: (t.last_links && t.last_links.length) ? t.last_links : sk.links }; }) });
     }
     // v81：修改 / 暂停 / 恢复（PATCH /api/tasks/schedules/:id）
     if (path.match(/^\/api\/tasks\/schedules\/[^/]+$/) && request.method === "PATCH") {
       const b = await request.json().catch(()=>({}));
-      const user = await userFromReq(request, env, url, String(b.token||""));
+      const user = await taskActorOf(b.token);
       if (!user) return json({ ok: false, msg: "未登录，token失效" }, 401);
       const id = decodeURIComponent(path.split("/").pop());
       const list = await loadTasks(user), t = list.find(x=>x.id===id);
@@ -5959,7 +6215,7 @@ async function handle(request, env, ctx) {
     // v81：立即执行一次（不影响原计划，结果写进 last_result）
     if (path.match(/^\/api\/tasks\/schedules\/[^/]+\/run$/) && request.method === "POST") {
       const b = await request.json().catch(()=>({}));
-      const user = await userFromReq(request, env, url, String(b.token||""));
+      const user = await taskActorOf(b.token);
       if (!user) return json({ ok: false, msg: "未登录，token失效" }, 401);
       const id = decodeURIComponent(path.split("/")[4]);
       const t0 = (await loadTasks(user)).find(x=>x.id===id);
@@ -5970,7 +6226,7 @@ async function handle(request, env, ctx) {
       return json({ ok: status === "ok", status, result: text.slice(0, 6000), links, msg: status === "ok" ? "" : "这次执行没拿到结果：" + text.slice(0, 200) });
     }
     if (path.match(/^\/api\/tasks\/schedules\/[^/]+$/) && request.method === "DELETE") {
-      const user = await userFromReq(request, env, url);
+      const user = await taskActorOf("");
       if (!user) return json({ ok: false, msg: "未登录，token失效" }, 401);
       const id = decodeURIComponent(path.split("/").pop());
       const all0 = await loadTasks(user), gone = all0.find(x=>x.id===id), list = all0.filter(x=>x.id!==id);
@@ -5982,7 +6238,7 @@ async function handle(request, env, ctx) {
       return json({ ok: true, id });
     }
     if (path === "/api/tasks/recent" && request.method === "GET") {
-      const user = await userFromReq(request, env, url);
+      const user = await taskActorOf("");
       if (!user) return json({ ok: false, msg: "未登录，token失效" }, 401);
       const tasks = await loadTasks(user);
       const recent = tasks.slice(0,20).map(t=>({ id: t.id, title: t.title, time: t.time, timezone: t.timezone, repeat: t.repeat, weekday: t.weekday, date: t.date || "", prompt: String(t.prompt||"").slice(0,300), next_run: t.next_run, enabled: t.enabled, status: t.last_status === "failed" ? "上次执行失败" : t.enabled ? "等待执行" : (t.last_run_at ? "已完成" : "已暂停"), last_run_at: t.last_run_at || null, last_result: t.last_result || "", created_at: t.created_at }));
@@ -6174,24 +6430,39 @@ async function handle(request, env, ctx) {
       if (!user && !anon) return json({ ok: false, msg: "未登录，token失效" }, 401);
       const text = String(b.text || "").trim().slice(0, anon ? 2000 : 12000);
       if (!text) return json({ ok: false, msg: "没有要翻译的内容" }, 400);
+      const domesticOnly = isDomesticOnly(env);
       const to = b.to === "en" ? "en" : b.to === "zh" ? "zh" : (cjkRatio(text) >= 0.5 ? "en" : "zh");
       try {
-        const mt = await mtTranslate(env, text, to); let out = mt.text, via = mt.via; const tried = mt.errs.slice();
+        const mt = await mtTranslate(env, text, to, domesticOnly); let out = mt.text, via = mt.via; const tried = mt.errs.slice();
         if (!out) {
-          const r = await tryAllFree([{ role: "system", content: "你是翻译。把用户给的文字翻成" + (to === "en" ? "英文" : "简体中文") + "，保留段落、列表和换行，只输出译文，不要解释。" }, { role: "user", content: text }], env, async () => {}, false, "", { raw: true });
-          out = r && r.text; via = r ? "聊天模型 " + r.from : "";
+          const sysMsg = "你是翻译。把用户给的文字翻成" + (to === "en" ? "英文" : "简体中文") + "，保留段落、列表和换行，只输出译文，不要解释。";
+          if (domesticOnly) {
+            const info = {};
+            out = await runCareLlm(env, [{ role: "system", content: sysMsg }, { role: "user", content: redactCareText(text) }], info, 20000, undefined, null, "auto");
+            via = out ? ("国内大模型 " + (info.from || "")) : "";
+          } else {
+            const r = await tryAllFree([{ role: "system", content: sysMsg }, { role: "user", content: text }], env, async () => {}, false, "", { raw: true });
+            out = r && r.text; via = r ? "聊天模型 " + r.from : "";
+          }
         }
         if (!out) return json({ ok: false, msg: "翻译失败：" + (tried.length ? tried.join("；") + "；" : "") + "翻译模型和聊天模型都没有返回", tried }, 502);
         const res = { ok: true, to, text: out, via, tried };
         if (b.summary) {
           const zhText = (to === "zh" ? out : text).slice(0, 9000);
           try {
-            const s = await tryAllFree([{ role: "system", content: "你是总结助手。用简体中文总结用户给的文章：第一行写“结论：”加一句话结论；然后列 5 条要点，每条一行，以“1. ”到“5. ”开头。不要多余解释，不要重复原文。" }, { role: "user", content: zhText }], env, async () => {}, false, "", { raw: true });
-            if (s && s.text) { res.summary = s.text; res.summaryVia = s.from; } else res.summaryErr = "聊天模型没有返回总结";
+            const sumSys = "你是总结助手。用简体中文总结用户给的文章：第一行写“结论：”加一句话结论；然后列 5 条要点，每条一行，以“1. ”到“5. ”开头。不要多余解释，不要重复原文。";
+            if (domesticOnly) {
+              const sInfo = {};
+              const sOut = await runCareLlm(env, [{ role: "system", content: sumSys }, { role: "user", content: redactCareText(zhText) }], sInfo, 20000, undefined, null, "auto");
+              if (sOut) { res.summary = sOut; res.summaryVia = sInfo.from || "国内大模型"; } else res.summaryErr = "国内大模型没有返回总结";
+            } else {
+              const s = await tryAllFree([{ role: "system", content: sumSys }, { role: "user", content: zhText }], env, async () => {}, false, "", { raw: true });
+              if (s && s.text) { res.summary = s.text; res.summaryVia = s.from; } else res.summaryErr = "聊天模型没有返回总结";
+            }
           } catch (e) { res.summaryErr = "总结失败：" + e.message; }
         }
         return json(res);
-      } catch (e) { return json({ ok: false, msg: "翻译失败：" + e.message }, 502); }
+      } catch (e) { return json({ ok: false, msg: "翻译失败：" + e.message }, e.status || 502); }
     }
     // ---- v29 记忆：memory:{用户ID}:{项目ID}，记 对话 / 路线 / 进度 / 用户操作；换模型时带着它接着做 ----
     if (path === "/api/memory" && (request.method === "GET" || request.method === "PUT" || request.method === "POST")) {
@@ -6236,13 +6507,14 @@ async function handle(request, env, ctx) {
     if (path === "/api/location") {
       if (!["GET", "POST", "DELETE"].includes(request.method)) return json({ ok: false, msg: "请用 GET / POST / DELETE" }, 405);
       const body = request.method === "POST" ? await request.json().catch(() => ({})) : {};
-      const user = await userFromReq(request, env, url, String(body.token || ""));
-      if (!user) return json({ ok: false, msg: "未登录，token失效" }, 401);
-      if (request.method === "DELETE") { try { await env.KV.delete("loc:" + user); } catch {} return json({ ok: true, location: null }); }
-      if (request.method === "GET") return json({ ok: true, location: await locLoad(env, user) });
+      const auth = await carePlacesAuth(request, env, url, body);
+      if (auth.error) return auth.error;
+      const locKey = auth.key;
+      if (request.method === "DELETE") { try { await env.KV.delete("loc:" + locKey); } catch {} return json({ ok: true, location: null }); }
+      if (request.method === "GET") return json({ ok: true, location: await locLoad(env, locKey) });
       const loc = normLoc(body.location || body);
       if (!loc) return json({ ok: false, msg: "缺少有效的 lat / lng" }, 400);
-      const eff = await locSave(env, user, loc);
+      const eff = await locSave(env, locKey, loc);
       return json({ ok: true, location: eff, kept_previous: eff !== loc });
     }
 
@@ -6250,15 +6522,15 @@ async function handle(request, env, ctx) {
     if (path === "/api/places/line" || path === "/api/places/extras" || path === "/api/places/where" || path === "/api/places/suggest" || path === "/api/places/route" || path === "/api/places/nearby" || path === "/api/places/staticmap" || path === "/api/places/busrt") {
       if (request.method !== "POST") return json({ ok: false, msg: "请用 POST" }, 405);
       const body = await request.json().catch(() => ({}));
-      const user = await userFromReq(request, env, url, String(body.token || ""));
-      if (!user) return json({ ok: false, msg: "未登录，token失效" }, 401);
+      const auth = await carePlacesAuth(request, env, url, body);
+      if (auth.error) return auth.error;
       try {
         if (path === "/api/places/extras") return json({ ok: true, ...(await placeExtras(env, body)) });
         if (path === "/api/places/where") return json({ ok: true, ...(await placeWhere(env, body)) });
         if (path === "/api/places/line") return json({ ok: true, ...(await placeLine(env, body)) });
         if (path === "/api/places/suggest") {
           const q = String(body.q || "").trim().slice(0, 40); if (q.length < 1) return json({ ok: false, msg: "请输入地名" }, 400);
-          const r = await placeSuggest(env, q); const lc = body.loc && Number.isFinite(Number(body.loc.lat)) && Number.isFinite(Number(body.loc.lng)) ? body.loc : null; return json({ ok: true, list: lc ? placeSortByDistance(r.list, lc) : r.list, sorted: !!lc, cached: !!r.cached, notes: r.notes || [] });
+          const r = await placeSuggest(env, q); const lc = body.loc && Number.isFinite(Number(body.loc.lat)) && Number.isFinite(Number(body.loc.lng)) ? body.loc : null; return json({ ok: true, list: lc ? placeSortByDistance(r.list, lc) : r.list, sorted: !!lc, cached: !!r.cached, notes: r.notes || [], unconfigured: !!r.unconfigured });
         }
         if (path === "/api/places/busrt") return json({ ok: true, ...(await placeBusRealtime(env, body.center, body.radius)) });
         if (path === "/api/places/staticmap") {
@@ -6606,23 +6878,41 @@ async function handle(request, env, ctx) {
       if (path === "/api/admin/renewals/confirm" && request.method === "POST") {
         const b = await request.json().catch(() => ({})), token = billingToken(b.id || b.token);
         if (!token) return json({ ok: false, code: "INVALID_RENEWAL", msg: "续费二维码标识不正确" }, 422);
-        const rec = await env.KV.get("renew:" + token, "json").catch(() => null);
-        if (!rec) return json({ ok: false, code: "RENEWAL_NOT_FOUND", msg: "续费二维码不存在" }, 404);
-        if (rec.status !== "pending_confirm") return json({ ok: false, code: "RENEWAL_NOT_READY", msg: "院方尚未扫码确认，或该续费已经确认" }, 409);
-        const plan = billingPlan(rec.plan, true);
-        if (!plan) return json({ ok: false, code: "INVALID_PLAN", msg: "续费方案无效" }, 422);
-        const now = Date.now(), previous = await env.KV.get("sub:" + rec.tenant_id, "json").catch(() => null);
-        const base = billingSubscriptionState(previous, now) === "active" ? Number(previous.expires_at) : now;
-        const sub = {
-          ...(previous || {}), tenant_id: rec.tenant_id, plan: plan.id, plan_label: plan.label,
-          status: "active", created_at: previous && previous.created_at || now,
-          renewed_at: now, expires_at: billingExpiry(base, plan), last_renewal_id: token
-        };
-        await env.KV.put("sub:" + rec.tenant_id, JSON.stringify(sub));
-        const confirmed = { ...rec, status: "confirmed", confirmed_at: now, confirmed_by: "admin", new_expires_at: sub.expires_at };
-        await env.KV.put("renew:" + token, JSON.stringify(confirmed));
-        await adminAudit(env, "renewal-confirm", rec.tenant_id + " " + plan.label + " 扫码人:" + (rec.scanned_by || "未知"), ip);
-        return json({ ok: true, subscription: billingSubscriptionOut(rec.tenant_id, sub), record: billingRenewalOut({ ...confirmed, token }, patientOrigin), msg: "已确认续期；未发生真实扣款" });
+        const initialRec = await env.KV.get("renew:" + token, "json").catch(() => null);
+        if (!initialRec) return json({ ok: false, code: "RENEWAL_NOT_FOUND", msg: "续费二维码不存在" }, 404);
+        const ledgerName = "ledger:tenant:" + initialRec.tenant_id;
+        let claim = null;
+        if (env.CARE_TASKS) {
+          claim = await ledgerCall(env, ledgerName, "/ledger/claim-renewal", { token });
+          if (claim && claim.status !== 200) {
+            return json({ ok: false, code: (claim.data && claim.data.code) || "RENEWAL_NOT_READY", msg: (claim.data && claim.data.msg) || "院方尚未扫码确认，或该续费已经确认" }, claim.status || 409);
+          }
+        }
+        let outcome = "release";
+        try {
+          const rec = await env.KV.get("renew:" + token, "json").catch(() => null);
+          if (!rec) return json({ ok: false, code: "RENEWAL_NOT_FOUND", msg: "续费二维码不存在" }, 404);
+          if (rec.status !== "pending_confirm") return json({ ok: false, code: "RENEWAL_NOT_READY", msg: "院方尚未扫码确认，或该续费已经确认" }, 409);
+          const plan = billingPlan(rec.plan, true);
+          if (!plan) return json({ ok: false, code: "INVALID_PLAN", msg: "续费方案无效" }, 422);
+          const now = Date.now(), previous = await env.KV.get("sub:" + rec.tenant_id, "json").catch(() => null);
+          const base = billingSubscriptionState(previous, now) === "active" ? Number(previous.expires_at) : now;
+          const sub = {
+            ...(previous || {}), tenant_id: rec.tenant_id, plan: plan.id, plan_label: plan.label,
+            status: "active", created_at: previous && previous.created_at || now,
+            renewed_at: now, expires_at: billingExpiry(base, plan), last_renewal_id: token
+          };
+          await env.KV.put("sub:" + rec.tenant_id, JSON.stringify(sub));
+          const confirmed = { ...rec, status: "confirmed", confirmed_at: now, confirmed_by: "admin", new_expires_at: sub.expires_at };
+          await env.KV.put("renew:" + token, JSON.stringify(confirmed));
+          outcome = "confirmed";
+          await adminAudit(env, "renewal-confirm", rec.tenant_id + " " + plan.label + " 扫码人:" + (rec.scanned_by || "未知"), ip);
+          return json({ ok: true, subscription: billingSubscriptionOut(rec.tenant_id, sub), record: billingRenewalOut({ ...confirmed, token }, patientOrigin), msg: "已确认续期；未发生真实扣款" });
+        } finally {
+          if (claim && claim.status === 200) {
+            await ledgerCall(env, ledgerName, "/ledger/finish-renewal", { token, outcome }).catch(() => {});
+          }
+        }
       }
       if (path === "/api/admin/tokens" && request.method === "GET") {
         const keys = await adminListAll(env, "qr:", 300);
@@ -6736,7 +7026,8 @@ async function handle(request, env, ctx) {
         return json({ ok: true, ...result, msg: "已按医院租户恢复到 " + backupId + "，恢复前的数据已另存为 " + result.pre_restore + "，请核对" });
       }
       if (path === "/api/admin/clear-test" && request.method === "POST") {
-        const isTest = String(env.APP_ENV || "").toLowerCase() === "test" || String(env.TEST_MODE || "") === "1";
+        const appEnv = String(env.APP_ENV || "").toLowerCase();
+        const isTest = appEnv === "test" || (!appEnv && String(env.TEST_MODE || "") === "1");
         if (!isTest) return json({ ok: false, code: "NOT_TEST_ENV", msg: "当前不是测试环境，禁止使用测试清除" }, 403);
         const b = await request.json().catch(() => ({}));
         if (String(b.confirm || "") !== "CLEAR-TEST") return json({ ok: false, code: "CONFIRM_REQUIRED", msg: "请输入 CLEAR-TEST 确认" }, 422);
@@ -7362,11 +7653,18 @@ async function handle(request, env, ctx) {
       if ((await careTenantTier(env, access.rec.tenant_id)) === "basic") return careTierForbiddenResponse();
       try {
         if (!(await careAiRateLimit(env, access.token))) return json({ ok: false, code: "AI_RATE_LIMITED", msg: "调用过于频繁，请一分钟后再试" }, 429);
-        // 患者主面板：明确的提醒意图 → 走提醒工具循环（AI 真的帮记，右上角铃铛能看到、到点通知）；
+        // 患者主面板：明确的提醒或定时任务意图 → 走提醒/定时工具循环（AI 真的帮记，右上角铃铛能看到、到点通知）；
         // 其余消息仍走原角色医疗聊天 runCareChat，零回归。
         const remindActor = await webActorId(request, env, b);
-        if (remindActor && looksLikeReminder(text)) {
-          const r = await runWebToolChat({ env, request, ctx, text, sess: null, actor: remindActor, tools: WEB_REMINDER_TOOLS, hint: b.assistant_hint });
+        const bearerM = /^Bearer\s+(.+)$/i.exec(request.headers.get("Authorization") || "");
+        const optTok = String(b.token || (bearerM && bearerM[1]) || "").trim();
+        const optUser = optTok ? await userFromReq(request, env, url, optTok).catch(() => null) : null;
+        if (remindActor && (looksLikeReminder(text) || (optUser && looksLikeSchedule(text)))) {
+          const pTools = optUser ? WEB_REMINDER_TOOLS.concat(WEB_SCHEDULE_TOOLS) : WEB_REMINDER_TOOLS;
+          const r = await runWebToolChat({
+            env, request, ctx, text: redactCareText(text), sess: null, schedTok: optUser ? optTok : null,
+            actor: remindActor, tools: pTools, hint: redactCareText(b.assistant_hint || ""), history: b.history
+          });
           const ranTools = (r.steps || []).filter((s) => s.tool && s.held !== true).map((s) => s.tool);
           if (b.stream === true) return careAiSse({ reply: r.reply });
           return json({ ok: true, build: FS_BUILD, role: canonical, reply: r.reply, awaiting: false, confirm: "", tools: ranTools, steps: (r.steps || []).map((s) => ({ tool: s.tool, ok: !!s.ok, held: !!s.held, text: String(s.text || "").slice(0, 1200) })) });
@@ -7377,6 +7675,58 @@ async function handle(request, env, ctx) {
         );
         if (b.stream === true) return careAiSse(r);
         return json({ ok: true, build: FS_BUILD, role: r.role, reply: r.reply, awaiting: false, confirm: "", tools: [], steps: [] });
+      } catch (e) { return careFail(e); }
+    }
+
+    // ---- 医患双向沟通翻译：医生医学术语 → 通俗大白话（med_to_plain） / 患者地方方言 → 标准就医普通话（dialect_to_std）----
+    if (path === "/api/care/translate" && request.method === "POST") {
+      const b = await request.json().catch(() => ({}));
+      const mode = b.mode === "dialect_to_std" ? "dialect_to_std" : b.mode === "med_to_plain" ? "med_to_plain" : "";
+      if (!mode) return json({ ok: false, code: "INVALID_TRANSLATE_MODE", msg: "mode 只支持 med_to_plain（医嘱转大白话）或 dialect_to_std（方言转普通话）" }, 400);
+      const rawText = String(b.text == null ? (b.message || b.q || "") : b.text).trim().slice(0, 4000);
+      if (!rawText) return json({ ok: false, code: "INVALID_TEXT", msg: "请输入需要翻译的话或术语" }, 400);
+      const dialect = String(b.dialect || "").trim().slice(0, 40) || "自动识别";
+      const context = String(b.context || "").trim().slice(0, 300);
+
+      let rateKey = "";
+      const accessTok = b.access || b.access_token || request.headers.get("X-Care-Access") || url.searchParams.get("access");
+      if (String(accessTok || "").trim()) {
+        const access = await carePatientAccess(env, accessTok, b.tenant_id || url.searchParams.get("tenant_id"));
+        if (access.error) return access.error;
+        if ((await careTenantTier(env, access.rec.tenant_id)) === "basic") return careTierForbiddenResponse();
+        rateKey = access.token;
+      } else {
+        const user = await userFromReq(request, env, url, String(b.token || "")).catch(() => null);
+        if (!user) return json({ ok: false, code: "UNAUTHORIZED", msg: "请先登录或使用医院发放的患者码进入" }, 401);
+        const rec = env.KV ? await env.KV.get("user:" + user, "json").catch(() => null) : null;
+        const scopes = rec && Array.isArray(rec.care_scopes) ? rec.care_scopes.filter((s) => s && typeof s.tenant_id === "string" && s.tenant_id) : [];
+        const requestedTenant = String(b.tenant_id || "").trim();
+        if (requestedTenant) {
+          if ((await careTenantTier(env, requestedTenant)) === "basic") return careTierForbiddenResponse();
+        } else if (scopes.length) {
+          const scopeTiers = await Promise.all([...new Set(scopes.map((s) => s.tenant_id))].map((tid) => careTenantTier(env, tid)));
+          if (scopeTiers.length && scopeTiers.every((t) => t === "basic")) return careTierForbiddenResponse();
+        }
+        rateKey = "user:" + user;
+      }
+
+      try {
+        if (!(await careAiRateLimit(env, rateKey))) return json({ ok: false, code: "AI_RATE_LIMITED", msg: "调用过于频繁，请一分钟后再试" }, 429);
+        const built = buildCareTranslateMessages({ mode, text: rawText, dialect, context });
+        const info = {};
+        const rawReply = String(await runCareLlm(env, built.messages, info, 25000, undefined, fsLLMMsgs, b.provider) || "").trim();
+        let translated = rawReply || "暂时没有拿到翻译结果，请稍后再试；如有胸痛、呼吸困难等急症请立即就医或拨打 120。";
+        if (CARE_TRANSLATE_EMERGENCY_RE.test(rawText) && !/^请立即就医或拨打\s*120/.test(translated)) {
+          translated = "请立即就医或拨打120。\n" + translated;
+        }
+        return json({
+          ok: true,
+          mode,
+          dialect: mode === "dialect_to_std" ? dialect : "",
+          translated,
+          provider: info.from || "",
+          redacted: built.safeText !== rawText
+        });
       } catch (e) { return careFail(e); }
     }
 
@@ -7421,7 +7771,9 @@ async function handle(request, env, ctx) {
       const b = await request.json().catch(() => ({}));
       const text = String(b.text == null ? (b.message || b.q || "") : b.text).trim();
       if (!text) return json({ ok: false, msg: "缺少 text" }, 400);
-      const assistantHint = String(b.assistant_hint == null ? "" : b.assistant_hint).trim().slice(0, 4000);
+      const assistantHint = String(b.assistant_hint == null ? "" : b.assistant_hint).trim().slice(0, 10000);
+      const bearerMatch = /^Bearer\s+(.+)$/i.exec(request.headers.get("Authorization") || "");
+      const headerBearer = (bearerMatch && bearerMatch[1]) ? bearerMatch[1].trim() : "";
       if (String(b.role == null ? "" : b.role).trim()) {
         const canonical = normalizeCareRole(b.role);
         if (!canonical) return json({ ok: false, code: "CARE_ROLE_INVALID", msg: "角色不存在" }, 400);
@@ -7446,6 +7798,19 @@ async function handle(request, env, ctx) {
           if (scopeTiers.length && scopeTiers.every((t) => t === "basic")) return careTierForbiddenResponse();
         }
         try {
+          const actor = await webActorId(request, env, b);
+          const schedTok = String(b.token || headerBearer || "").trim();
+          if ((looksLikeReminder(text) || looksLikeSchedule(text)) && (actor || schedTok)) {
+            const roleTools = WEB_REMINDER_TOOLS.concat(schedTok ? WEB_SCHEDULE_TOOLS : []);
+            const r = await runWebToolChat({
+              env, request, ctx, text: redactCareText(text), sess: null, schedTok,
+              actor: actor || ("web:" + user), chat: "web:staff-assistant",
+              tools: roleTools, hint: redactCareText(assistantHint), history: b.history
+            });
+            const steps = (r.steps || []).map((s) => ({ tool: s.tool, ok: !!s.ok, held: !!s.held, text: String(s.text || "").slice(0, 1000) }));
+            const ranTools = steps.filter((s) => s.tool && s.held !== true).map((s) => s.tool);
+            return json({ ok: true, build: FS_BUILD, role: canonical, reply: r.reply, awaiting: false, confirm: "", tools: ranTools, steps });
+          }
           const r = await runCareChat(
             { env, role: canonical, text, history: b.history, l2: b.l2, budget_ms: b.budget_ms, assistant_hint: assistantHint },
             (llmEnv, messages, info, budget, accept) => runCareLlm(llmEnv, messages, info, budget, accept, fsLLMMsgs, b.provider)
@@ -7466,18 +7831,28 @@ async function handle(request, env, ctx) {
           if (scopeTiers.length && scopeTiers.every((t) => t === "basic")) return careTierForbiddenResponse();
         }
       }
-      // 网页来源：控制台走工具循环（管理后台接口 + 提醒，需 admin sess）；其他端只开放自己的提醒工具；都没有则退回纯聊天（带 M2 医疗红线）
+      // 网页来源：控制台走工具循环（全部后台接口 + 提醒 + 定时任务，需 admin sess）；已登录用户开放提醒 + 定时任务；游客开放提醒；都没有则退回纯聊天（带 M2 医疗红线）
       if (/^web:/.test(chat)) {
         const isConsole = chat === "web:console-assistant";
-        const adminTok = isConsole ? String(b.token || "") : "";
+        const safeWebText = isConsole ? text : redactCareText(text);
+        const safeWebHint = isConsole ? assistantHint : redactCareText(assistantHint);
+        const safeHistory = Array.isArray(b.history)
+          ? b.history.map((m) => (m && typeof m.content === "string" ? { role: m.role, content: isConsole ? m.content : redactCareText(m.content) } : m))
+          : undefined;
+        const adminTok = isConsole ? String(b.token || headerBearer || "") : "";
         const adminOk = adminTok ? await adminSessionUser(env, request, adminTok) : null;
+        const userTok = user ? String(b.token || headerBearer || "") : "";
         const actor = await webActorId(request, env, b);
         let webTools = [];
-        if (isConsole && adminOk) webTools = WEB_ADMIN_TOOLS.concat(WEB_REMINDER_TOOLS);
+        if (isConsole && adminOk) webTools = WEB_ADMIN_TOOLS.concat(WEB_REMINDER_TOOLS, WEB_SCHEDULE_TOOLS);
+        else if (user && userTok) webTools = WEB_REMINDER_TOOLS.concat(WEB_SCHEDULE_TOOLS);
         else if (actor) webTools = WEB_REMINDER_TOOLS;
         if (webTools.length) {
           try {
-            const r = await runWebToolChat({ env, request, ctx, text, sess: adminTok || null, actor: actor || ("web:" + (user || "guest")), chat, tools: webTools, hint: assistantHint });
+            const r = await runWebToolChat({
+              env, request, ctx, text: safeWebText, sess: adminOk || null, schedTok: adminOk || userTok || null,
+              actor: actor || ("web:" + (user || "guest")), chat, tools: webTools, hint: safeWebHint, history: safeHistory
+            });
             let reply = r.reply;
             // M2-R3 服务端兜底：急症信号强制把“立即就医或拨打120”放在首句
             if (/(胸痛|胸闷|呼吸困难|喘不上气|意识不清|意识改变|昏迷|抽搐|大出血|呕血|便血|剧烈腹痛|自杀|轻生|不想活)/.test(text) && !/^请立即就医或拨打\s*120/.test(reply)) reply = "请立即就医或拨打120。\n" + reply;
@@ -7488,10 +7863,13 @@ async function handle(request, env, ctx) {
         }
         const info = {}, budget = Math.max(6000, Math.min(22000, (Number(b.budget_ms) || 45000) - 1500));
         let systemText = FS_CHAT_SYS + "\n\n" + CARE_MODULES.M2;
-        if (assistantHint) systemText = systemText + "\n\n<assistant_hint>\n" + assistantHint + "\n</assistant_hint>";
+        if (safeWebHint) systemText = systemText + "\n\n<assistant_hint>\n" + safeWebHint + "\n</assistant_hint>";
+        const past = Array.isArray(safeHistory)
+          ? safeHistory.filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim()).slice(-8).map((m) => ({ role: m.role, content: String(m.content).slice(0, 2000) }))
+          : [];
         let raw = "";
         try {
-          raw = String(await runCareLlm(env, [{ role: "system", content: systemText }, { role: "user", content: text }], info, budget, undefined, fsLLMMsgs, b.provider) || "").trim();
+          raw = String(await runCareLlm(env, [{ role: "system", content: systemText }, ...past, { role: "user", content: safeWebText }], info, budget, undefined, fsLLMMsgs, b.provider) || "").trim();
         } catch (e) {
           if (e instanceof CareHttpError) return careFail(e);
           raw = "";
@@ -7499,6 +7877,9 @@ async function handle(request, env, ctx) {
         let reply = raw || "这次没接上助手服务，请稍后再试。如有胸痛、呼吸困难、意识不清等紧急情况，请立即就医或拨打 120。";
         if (/(胸痛|胸闷|呼吸困难|喘不上气|意识不清|意识改变|昏迷|抽搐|大出血|呕血|便血|剧烈腹痛|自杀|轻生|不想活)/.test(text) && !/^请立即就医或拨打\s*120/.test(reply)) reply = "请立即就医或拨打120。\n" + reply;
         return json({ ok: true, build: FS_BUILD, reply, awaiting: false, confirm: "", tools: [], steps: [] });
+      }
+      if (isDomesticOnly(env)) {
+        return json({ ok: false, code: "DOMESTIC_LLM_LOCKED", msg: "已锁定纯国内大模型模式，已关闭非脱敏外部对话通道" }, 403);
       }
       const pkey = fsPendKey(chat, who), tkey = fsTurnKey(chat, who);
       const cx = { request, env, ctx, chat, tag: "", msg: {}, openId: String(b.open_id || ""), userText: text, T: fsTables(env), deadline: Date.now() + Math.max(20000, Math.min(120000, Number(b.budget_ms) || 45000)), materials: [], links: [], pkey, tkey, last: await fsTurnGet(env, tkey), pend: await fsPendGet(env, pkey), task: await fsTaskGet(env, fsTaskKey(chat, who)), taskKey: fsTaskKey(chat, who), wikiSpaces: [], pendNew: false, pendUsed: false, confirmQ: "", ack: null, aborted: false, steps: [], left: (reserve, cap) => Math.max(3000, Math.min(cap, cx.deadline - Date.now() - reserve)) };
@@ -7509,6 +7890,9 @@ async function handle(request, env, ctx) {
 
     // ---- 对话（SSE 流式）----
     if (path === "/v1/chat/completions" && request.method === "POST") {
+      if (isDomesticOnly(env)) {
+        return json({ ok: false, code: "DOMESTIC_LLM_LOCKED", error: "已锁定纯国内模型模式（DOMESTIC_LLM_ONLY），/v1/chat/completions 兼容接口已停用", choices: [{ message: { role: "assistant", content: "已锁定纯国内大模型模式，兼容接口已停用" } }] }, 403);
+      }
       if (env.REQUIRE_LOGIN === "1" && !(await userFromReq(request, env, url))) return json({ error: "请先登录", choices: [{ message: { role: "assistant", content: "❌ 请先登录" } }] }, 401);
       const raw = await request.text();
       if (raw.length > 400000) return json({ error: "请求太大", choices: [{ message: { role: "assistant", content: "❌ 请求太大" } }] }, 413);

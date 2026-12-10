@@ -400,7 +400,11 @@ export function migrateLegacyCatalog(legacy) {
     const raw = asText(v, 300);
     if (!raw) return "";
     if (/^data:/i.test(raw)) { blockers.push(label + "是内嵌图片（data URI），请在院方工作台重新上传后再发布"); return ""; }
-    if (careAssetId(raw) || STATIC_IMAGE_RE.test(raw) || /^https:\/\/[^\s"'<>]+$/.test(raw)) return raw;
+    if (careAssetId(raw) || STATIC_IMAGE_RE.test(raw)) return raw;
+    if (/^https:\/\/[^\s"'<>]+$/.test(raw)) {
+      warnings.push(label + "使用了外部图片地址（" + raw + "），患者公开端只显示本院上传素材（asset:）或内置静态图（img/），请发布前在工作台上传替换");
+      return raw;
+    }
     blockers.push(label + "不是可发布的图片地址，请重新上传");
     return "";
   };

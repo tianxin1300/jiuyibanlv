@@ -1080,6 +1080,39 @@ html:has(body.pvmode){background:#fff!important}
 :root:root:root body.pvmode{--ink:#111!important;--mute:#555!important;--line:#ccc!important;--card:#fff!important;--bg:#fff!important;background:#fff!important;color:#111!important}
 @media (prefers-reduced-motion:reduce){:root:root:root body:not(.pvmode)::after,:root:root:root #authGate::before{animation:none!important}}
 }
+/* ==== v66 医院导诊位置与医患沟通翻译样式 ==== */
+.mod.mod-wide{max-width:560px!important;max-height:90vh;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.seg-tabs{display:flex;gap:6px;padding:4px;border-radius:12px;border:1px solid var(--line);background:var(--bg);margin:10px 0 12px}
+.seg-tabs button{flex:1;min-height:44px;border:0;border-radius:9px;background:transparent;color:var(--mute);font:inherit;font-size:14px;font-weight:600;padding:8px 10px;cursor:pointer}
+.seg-tabs button[aria-pressed=true]{background:var(--card);color:var(--c);box-shadow:0 2px 8px -2px rgba(0,0,0,.18);border:1px solid var(--line)}
+.loc-box{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--bg);margin-bottom:12px}
+.loc-box b{display:block;font-size:15px;margin-bottom:4px}
+.loc-steps{margin:6px 0 0;padding-left:18px;font-size:13.5px;color:var(--mute)}
+.loc-steps li{margin:4px 0}
+.route-card{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--bg);margin-top:10px}
+.route-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.route-head b{font-size:16px}
+.route-leg{font-size:13.5px;color:var(--mute);padding:6px 0;border-top:1px solid var(--line);line-height:1.55}
+.route-leg:first-of-type{border-top:0}
+.map-img{width:100%;height:auto;border-radius:12px;border:1px solid var(--line);margin-top:10px;display:block;background:var(--bg)}
+.nearby-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:8px 0}
+.nearby-grid button{min-height:44px;padding:6px 8px;font-size:13px}
+.tr-out{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--bg);margin-top:12px;white-space:pre-wrap;line-height:1.7;font-size:16px}
+.tr-out h4{margin:10px 0 4px;font-size:14px;color:var(--c)}
+.tr-out h4:first-child{margin-top:0}
+.tr-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.tr-actions button{flex:1 1 44%;min-height:44px;font-size:14px}
+.haigrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:-4px 0 12px}
+.haigrid button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;background:var(--card);border:1px solid var(--line);border-radius:13px;padding:10px 12px;font:inherit;text-align:left;cursor:pointer;color:var(--ink);min-height:58px}
+.haigrid button b{font-size:13.5px;font-weight:600}
+.haigrid button small{font-size:11.5px;color:var(--mute)}
+.bigcard-ov{position:fixed;inset:0;z-index:20;background:#ffffff;color:#0d1522;display:flex;flex-direction:column;justify-content:space-between;padding:24px 20px calc(24px + env(safe-area-inset-bottom,0px))}
+.bigcard-ov .bigcard-k{font-size:15px;font-weight:700;color:#1d4ed8;margin-bottom:10px}
+.bigcard-ov .bigcard-txt{font-size:clamp(24px,6vw,34px);line-height:1.5;font-weight:700;color:#0d1522;overflow-y:auto;flex:1;display:flex;align-items:center}
+.bigcard-ov .bigcard-sub{font-size:14px;color:#5a6794;margin-top:12px}
+.bigcard-ov .bar button{min-height:52px;font-size:17px}
+@media(max-width:420px){.haigrid{grid-template-columns:1fr}.nearby-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+:root.big .tr-out{font-size:18px}
 /* ==== v60-theme-end ==== */
 </style></head><body>
 <header id="authBar" hidden><div class="authbar-in"><div class="authbar-brand"><button class="brand-mark" data-brand type="button" aria-label="播放品牌动画"><i class="orbit"></i><i class="ripple"></i></button><b>就医伴侣</b></div>
@@ -3027,14 +3060,14 @@ function pzOut(p) {
         o.querySelector('#pz_c').textContent = '请长按文字手动复制';
     } });
 }
-/* ===== 智能助手（就医智能端）：调 /api/chat，界面明确标注为智能端 ===== */
+/* ===== 智能助手（就医智能端）：医院患者码走 /api/ai/chat（双锁+限流+服务端脱敏），无患者码本地演示走 /api/chat ===== */
 function aiView(p) {
     const c = S.chat || [];
     const who = p ? niceMember(p.member) : '本人';
     const blooms = c.map((m, i) => `<div class="aib ${m.r}"><button class="aidel" data-act="aidel" data-i="${i}" aria-label="删除这条" title="删除这条">×</button>${esc(m.t)}</div>`).join('');
     const quick = ['帮我整理这份档案', '复诊要带什么', '看看这些指标', '帮我写想问医生的问题'];
     return `<div class="card ai">
-<div class="aihd"><span class="aibadge">AI</span><b>智能助手</b><button class="ghost ai-clear" data-act="aiclear">清空</button><span class="sub">当前档案：${esc(who)}</span></div>
+<div class="aihd"><span class="aibadge">AI</span><b>智能助手</b>${isBasicTier() ? '' : '<button class="ghost ai-clear" data-act="caretr" data-mode="med_to_plain" style="margin-right:4px">术语/方言翻译</button>'}<button class="ghost ai-clear" data-act="aiclear">清空</button><span class="sub">当前档案：${esc(who)}</span></div>
 <p class="sub">仅整理资料与复诊准备，不替代医生（急症请拨 120 · 请勿输入证件/手机号）。</p>
 <div class="aich" id="aich">${c.length ? blooms : '<div class="aib a">你好，我可以帮你整理档案、解释指标、准备复诊问题。你想问什么？</div>'}${S.chatBusy ? '<div class="aib a aibwait">正在思考…</div>' : ''}</div>
 <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:4px">${quick.map(q => `<button class="chip" data-act="aiquick" data-v="${esc(q)}">${esc(q)}</button>`).join('')}</div>
@@ -3051,9 +3084,15 @@ async function aiCall(txt) {
     }
     const base = String(typeof AI_BASE === 'string' ? AI_BASE : '').replace(/\/+$/, '');
     const p = cur(), who = (p && p.id) || 'web';
+    const hasPatientAccess = !!(typeof ACCESS_TOKEN === 'string' && ACCESS_TOKEN && typeof HP_KEY === 'string' && HP_KEY);
+    const history = (S.chat || []).filter(m => m && (m.r === 'u' || m.r === 'a')).slice(-6).map(m => ({ role: m.r === 'u' ? 'user' : 'assistant', content: maskSensitive(m.t) }));
+    const endpoint = hasPatientAccess ? '/api/ai/chat' : '/api/chat';
+    const payload = hasPatientAccess
+        ? { access: ACCESS_TOKEN, tenant_id: HP_KEY, role: 'R1', text: maskSensitive(txt), history, uid: (window.CA && window.CA.uid) || undefined, assistant_hint: (window.__CA_HINT__ || '') }
+        : { text: maskSensitive(txt), who, chat: 'web:' + who, uid: (window.CA && window.CA.uid) || undefined, assistant_hint: (window.__CA_HINT__ || '') };
     let out;
     try {
-        const r = await fetch(base + '/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: maskSensitive(txt), who, chat: 'web:' + who, uid: (window.CA && window.CA.uid) || undefined, assistant_hint: (window.__CA_HINT__||'') }) });
+        const r = await fetch(base + endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
         const j = await r.json().catch(() => ({}));
         if (r.ok && j && j.ok !== false) {
             let t = String(j.reply || '').trim();
@@ -3272,7 +3311,7 @@ function visitFlowCard(p, nv) {
     const status = visitDone ? '已完成' : summaryDone ? '等待复诊' : calendarDone ? '日历已下载' : prepared ? '准备中' : '待准备';
     const step = (n, title, desc, done, action, label) => `<div class="flow-step${done ? ' flow-done' : ''}"><span class="flow-num">${done ? I_CHECK : n}</span><div class="flow-main"><b>${title}</b><small>${desc}</small></div>${!done && action ? `<button class="${n === 4 ? 'ghost' : 'btn'}" data-act="${action}" data-pid="${p.id}">${label}</button>` : ''}</div>`;
     const follow = visitDone ? `<details class="pv"${(p.data.visitFollowupText || p.data.visitFollowupDate) ? ' open' : ''}><summary><b>复诊后补记</b><small>可选 · 填下次日期自动建下一轮</small></summary><div class="pv-body"><label for="vf_text">医生新交代</label><textarea id="vf_text" placeholder="如：两周后复查血常规；继续按医嘱用药">${esc(p.data.visitFollowupText || '')}</textarea><label for="vf_date">下次复诊日期（可选）</label><div class="row"><input id="vf_date" type="date" value="${esc(p.data.visitFollowupDate || '')}" aria-label="下一次复诊日期"><button class="btn" data-act="vfollowup" data-pid="${p.id}">保存记录</button></div><button class="ghost" data-act="vfollowup" data-pid="${p.id}" data-skip="1">无新增内容，结束本次</button></div></details>` : '';
-    return `<div class="card flow"><div class="tlh"><h2 style="margin:0">${visitDone ? '复诊完成 · 补记下一步' : '复诊准备'}</h2><span class="tag ${d < 0 ? 'bad' : ''}">${esc(status)} · ${day} · ${esc(nv)}</span></div><p class="sub">${esc(label(p))} · 个人备忘（非医院预约）</p>${step(1, '准备携带清单', prepared ? '已勾选 ' + ckDone + '/' + c.items.length + ' 项' : '建立可编辑的复查材料清单', prepared, 'vprepare', prepared ? '查看清单' : '去准备')}${step(2, '导入日历提醒', calendarDone ? '日历文件已下载' : '下载 .ics 文件导入系统日历', calendarDone, 'vcalendar', '下载文件')}${step(3, '核对复诊摘要', summaryDone ? '摘要已核对' : '核对近期记录、用药与提问', summaryDone, 'vsummary', '去核对')}${step(4, '确认复诊完成', visitDone ? '已手动确认完成' : '就诊结束后手动确认', visitDone, 'vdone', '确认已完成')}${(!visitDone && jnyList().length) ? `<div class="row" style="margin-top:10px"><button class="ghost" data-act="jgo">去做医院就诊流程（可获得整理打卡）</button></div>` : ''}${follow}</div>`;
+    return `<div class="card flow"><div class="tlh"><h2 style="margin:0">${visitDone ? '复诊完成 · 补记下一步' : '复诊准备'}</h2><span class="tag ${d < 0 ? 'bad' : ''}">${esc(status)} · ${day} · ${esc(nv)}</span></div><p class="sub">${esc(label(p))} · 个人备忘（非医院预约）</p>${step(1, '准备携带清单', prepared ? '已勾选 ' + ckDone + '/' + c.items.length + ' 项' : '建立可编辑的复查材料清单', prepared, 'vprepare', prepared ? '查看清单' : '去准备')}${step(2, '导入日历提醒', calendarDone ? '日历文件已下载' : '下载 .ics 文件导入系统日历', calendarDone, 'vcalendar', '下载文件')}${step(3, '核对复诊摘要', summaryDone ? '摘要已核对' : '核对近期记录、用药与提问', summaryDone, 'vsummary', '去核对')}${step(4, '确认复诊完成', visitDone ? '已手动确认完成' : '就诊结束后手动确认', visitDone, 'vdone', '确认已完成')}${((!visitDone && jnyList().length) || (typeof HP !== 'undefined' && HP && ((Array.isArray(HP.campus) && HP.campus.length) || jnyList().length))) ? `<div class="row" style="margin-top:10px">${(!visitDone && jnyList().length) ? `<button class="ghost" data-act="jgo">去做医院就诊流程（可获得整理打卡）</button>` : ''}${(typeof HP !== 'undefined' && HP && ((Array.isArray(HP.campus) && HP.campus.length) || jnyList().length)) ? `<button class="ghost" data-act="mapguide">院区位置与到院导诊</button>` : ''}</div>` : ''}${follow}</div>`;
 }
 function todayItems(all) {
     const out = [], sz = snzGet(), t0 = today();
@@ -3409,7 +3448,7 @@ function hQuick(cp) {
     };
     return `<nav class="qgrid" aria-label="常用操作"><button class="qbtn" data-act="tab" data-t="tl"><span class="qico">${ic.add}</span><b>记录就诊</b><small>${tlN} 条记录</small></button><button class="qbtn" data-act="tab" data-t="tl"><span class="qico">${ic.img}</span><b>报告图片</b><small>${imgN} 张</small></button><button class="qbtn" data-act="tab" data-t="info"><span class="qico">${ic.pill}</span><b>我的用药</b><small>${medN} 种在用</small></button><button class="qbtn" data-act="tab" data-t="mx"><span class="qico">${ic.chart}</span><b>指标趋势</b><small>${mxN} 项</small></button></nav>`;
 }
-const hAI = () => isBasicTier() ? '' : `<button class="airow" data-care="open"><span class="airo">AI</span><span class="airt"><b>AI 陪诊助手</b><small>整理资料 · 复诊准备 · 沟通问题</small></span><span class="airc">${I_RIGHT}</span></button>`;
+const hAI = () => isBasicTier() ? '' : `<button class="airow" data-care="open"><span class="airo">AI</span><span class="airt"><b>AI 陪诊助手</b><small>整理资料 · 复诊准备 · 沟通问题</small></span><span class="airc">${I_RIGHT}</span></button><div class="haigrid" aria-label="医患沟通翻译"><button type="button" data-act="caretr" data-mode="med_to_plain"><b>听懂医生的话</b><small>医学术语 / 医嘱译大白话</small></button><button type="button" data-act="caretr" data-mode="dialect_to_std"><b>方言转普通话</b><small>地方方言译成标准表达给医生看</small></button></div>`;
 function hOverview(cp) {
     const ms = (cp.mx || []).map(m => ({ m, pt: hlastPt(m) })).filter(x => x.pt).slice(0, 2);
     if (!ms.length) return '';
@@ -3636,8 +3675,467 @@ function mxView(p) {
     return h + `<details class="card"><summary><b>${I_PLUS}${p.disease === 'rare' ? '添加检验项目 / 评估得分' : '添加自定义指标'}</b></summary>${p.disease === 'rare' && !p.mx.length ? '<p class="sub">请按化验单或评估报告自行添加。</p>' : ''}<label>名称</label><input id="nn" placeholder="${kid ? '如 粗大运动得分、语言评估得分' : '如 肌酸激酶'}"><label>单位</label><input id="nu" placeholder="如 U/L、分"><div class="row"><div><label>下限</label><input id="nl" type="number" step="any" inputmode="decimal"></div><div><label>上限</label><input id="nh" type="number" step="any" inputmode="decimal"></div></div><div class="bar"><button class="btn" data-act="mxnew">添加指标</button></div></details>`;
 }
 function sensitiveGate(kind, onConfirm) { const o = document.createElement('div'); o.className = 'ov'; o.innerHTML = '<div class="mod"><h2>分享前请确认</h2><p>即将' + kind + '病情资料。请确认接收方可信，并检查摘要中是否包含不必要的个人信息。</p><label class="checkline"><input id="sg_ok" type="checkbox"> <span>我已检查内容，并确认不包含身份证号、手机号、住址、住院号等不必要敏感信息。</span></label><div class="bar"><button class="ghost" id="sg_n">取消</button><button class="btn" id="sg_y" disabled>继续</button></div></div>'; document.body.appendChild(o); const ok=o.querySelector('#sg_ok'), yes=o.querySelector('#sg_y'); ok.onchange=()=>{yes.disabled=!ok.checked}; o.querySelector('#sg_n').onclick=()=>o.remove(); yes.onclick=()=>{o.remove();onConfirm()}; }
+function careHasMapAuth() {
+    return !!((typeof CARE_AUTH !== 'undefined' && CARE_AUTH && CARE_AUTH.token) || (typeof ACCESS_TOKEN === 'string' && ACCESS_TOKEN));
+}
+async function careMapReq(path, payload, asBlob) {
+    const base = String(typeof CARE_API_BASE === 'string' ? CARE_API_BASE : (typeof AI_BASE === 'string' ? AI_BASE : '')).replace(/\/+$/, '');
+    const headers = { 'Content-Type': 'application/json' };
+    if (typeof CARE_AUTH !== 'undefined' && CARE_AUTH && CARE_AUTH.token) headers.Authorization = 'Bearer ' + CARE_AUTH.token;
+    if (typeof ACCESS_TOKEN === 'string' && ACCESS_TOKEN) headers['X-Care-Access'] = ACCESS_TOKEN;
+    const body = Object.assign({}, payload || {}, {
+        access: (typeof ACCESS_TOKEN === 'string' && ACCESS_TOKEN) ? ACCESS_TOKEN : undefined,
+        tenant_id: typeof careTenant === 'function' ? (careTenant() || undefined) : undefined,
+        token: (typeof CARE_AUTH !== 'undefined' && CARE_AUTH && CARE_AUTH.token) ? CARE_AUTH.token : undefined
+    });
+    const r = await fetch(base + path, { method: 'POST', headers, body: JSON.stringify(body) });
+    if (asBlob) {
+        if (!r.ok) { const j = await r.json().catch(() => ({})); return { ok: false, status: r.status, data: j }; }
+        return { ok: true, status: r.status, blob: await r.blob() };
+    }
+    const data = await r.json().catch(() => ({}));
+    return { ok: r.ok && data && data.ok !== false, status: r.status, data };
+}
+function collectStepLocations() {
+    const out = [];
+    if (typeof jnyList === 'function') {
+        jnyList().forEach(j => {
+            (j.steps || []).forEach((s, idx) => {
+                if (s && s.location) out.push({ flow: j.t || '就诊流程', step: (idx + 1) + '. ' + (s.t || ''), time: s.time || '', location: s.location });
+            });
+        });
+    }
+    const task = typeof CARE_UI !== 'undefined' && CARE_UI && CARE_UI.task;
+    if (task && Array.isArray(task.steps)) {
+        task.steps.forEach(s => {
+            if (s && s.location) out.push({ flow: (task.service && task.service.name) || '七步任务', step: '第 ' + s.step + ' 步 · ' + (s.text || ''), time: s.time || '', location: s.location });
+        });
+    }
+    return out;
+}
+function careCopyText(txt, btn, okLabel) {
+    const s = String(txt || '');
+    if (!s) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(s).then(() => {
+            if (btn) { const old = btn.textContent; btn.textContent = okLabel || '已复制'; setTimeout(() => { btn.textContent = old; }, 1600); }
+            else toastMsg('已复制');
+        }).catch(() => toastMsg('复制失败，请长按手动复制'));
+    } else toastMsg('当前浏览器不支持自动复制，请长按文字复制');
+}
+function openMapGuide(opts) {
+    opts = opts || {};
+    document.querySelectorAll('.ov.mapg').forEach(x => x.remove());
+    const campuses = (typeof HP !== 'undefined' && HP && Array.isArray(HP.campus)) ? HP.campus.filter(c => c && (c.n || c.addr)) : [];
+    const fallbackName = (typeof HP !== 'undefined' && HP && HP.n) ? HP.n : ((cur() && cur().data && cur().data.hosp) || '医院');
+    const items = campuses.length ? campuses : [{ n: fallbackName, addr: '', tel: (typeof HP !== 'undefined' && HP && HP.tel && HP.tel.num) || '' }];
+    let curIdx = Number.isInteger(opts.campusIndex) && opts.campusIndex >= 0 && opts.campusIndex < items.length ? opts.campusIndex : 0;
+    let fromLoc = null, toLoc = null, toCands = [], fromCands = [], routeMode = 'transit', radius = 1000, mapBlobUrls = [], busy = false;
+    const stepLocs = collectStepLocations();
+    const baiduExt = (c) => 'https://map.baidu.com/?newmap=1&wd=' + encodeURIComponent([fallbackName, c.n !== fallbackName ? c.n : '', c.addr].filter(Boolean).join(' '));
+    const o = document.createElement('div');
+    o.className = 'ov mapg';
+    o.innerHTML = `<div class="mod mod-wide">
+<div class="tlh" style="margin-bottom:6px"><h2 style="margin:0">医院导诊位置与到院路线</h2><button class="ghost" id="mg_x" style="min-height:36px;padding:4px 10px">关闭</button></div>
+<p class="sub" style="margin:0 0 10px">院内具体楼栋诊室以导诊台或检查单为准；到院路线与周边设施仅供参考。</p>
+<div id="mg_step"></div>
+<div id="mg_camp"></div>
+<div id="mg_route"></div>
+<div id="mg_near"></div>
+<div class="bar"><button class="ghost" id="mg_x2">关闭</button></div>
+</div>`;
+    document.body.appendChild(o);
+    const revokeAll = () => { while (mapBlobUrls.length) { try { URL.revokeObjectURL(mapBlobUrls.pop()); } catch (e) { } } };
+    const close = () => { revokeAll(); o.remove(); };
+    o.onclick = e => { if (e.target === o) close(); };
+    o.querySelector('#mg_x').onclick = close;
+    o.querySelector('#mg_x2').onclick = close;
+
+    const elStep = o.querySelector('#mg_step'), elCamp = o.querySelector('#mg_camp'), elRoute = o.querySelector('#mg_route'), elNear = o.querySelector('#mg_near');
+
+    function renderStepBox() {
+        let html = '';
+        if (opts.loc) {
+            html += `<div class="loc-box"><b>院内步骤位置${opts.step ? ' · ' + esc(opts.step) : ''}</b><div style="font-size:16px;font-weight:600;color:var(--c)">${esc(opts.loc)}</div>${opts.time ? `<div class="sub" style="margin:4px 0 0">时间要求：${esc(opts.time)}</div>` : ''}<div class="row" style="margin-top:8px"><button type="button" class="ghost" id="mg_cpstep" style="min-height:38px">复制院内位置</button></div></div>`;
+        }
+        if (stepLocs.length) {
+            html += `<details class="loc-box" ${opts.loc ? '' : 'open'}><summary style="min-height:32px;line-height:32px"><b>本院就诊流程位置一览（${stepLocs.length}）</b></summary><ul class="loc-steps">${stepLocs.map((s, idx) => `<li><b>${esc(s.step)}</b>：${esc(s.location)}${s.time ? '（' + esc(s.time) + '）' : ''} <button type="button" class="ghost" data-sl="${idx}" style="min-height:28px;padding:1px 8px;font-size:12px">定位该步</button></li>`).join('')}</ul></details>`;
+        }
+        elStep.innerHTML = html;
+        const cp = elStep.querySelector('#mg_cpstep');
+        if (cp) cp.onclick = () => careCopyText((opts.step ? opts.step + '：' : '') + opts.loc + (opts.time ? '（' + opts.time + '）' : ''), cp);
+        elStep.querySelectorAll('[data-sl]').forEach(bt => {
+            bt.onclick = () => {
+                const it = stepLocs[+bt.dataset.sl];
+                if (!it) return;
+                opts.loc = it.location; opts.step = it.step; opts.time = it.time;
+                renderStepBox();
+            };
+        });
+    }
+
+    function renderCampusBox() {
+        const c = items[curIdx] || items[0];
+        const tabsH = items.length > 1 ? `<div class="seg-tabs">${items.map((x, i) => `<button type="button" data-ci="${i}" aria-pressed="${i === curIdx}">${esc(x.n || ('院区 ' + (i + 1)))}</button>`).join('')}</div>` : '';
+        const telOk = c.tel && /^[0-9+\-() ]{5,30}$/.test(c.tel);
+        elCamp.innerHTML = `<div class="loc-box">${tabsH}<b>${esc(fallbackName)}${c.n && c.n !== fallbackName ? ' · ' + esc(c.n) : ''}</b><div class="sub" style="margin:4px 0 8px">${c.addr ? esc(c.addr) : '暂无详细街道地址（可在下方检索医院名称）'}</div><div class="row" style="flex-wrap:wrap">${c.addr ? `<button type="button" class="ghost" id="mg_cpaddr">复制地址</button>` : ''}${telOk ? `<a class="lnkg" href="tel:${esc(c.tel.replace(/[^0-9+]/g, ''))}">拨打 ${esc(c.tel)}</a>` : ''}<a class="lnkg" href="${esc(baiduExt(c))}" target="_blank" rel="noopener noreferrer">外部地图查看</a></div>${toLoc ? `<div class="sub" style="margin:8px 0 0">已定位终点：<b>${esc(toLoc.name)}</b>${toLoc.address ? '（' + esc(toLoc.address) + '）' : ''}</div>` : ''}${toCands.length > 1 ? `<div style="margin-top:6px"><small class="sub">若非目标院区可切换：</small><div class="chips" style="padding:4px 0">${toCands.slice(0, 4).map((x, i) => `<button type="button" class="chip" data-toc="${i}" aria-pressed="${toLoc === x}">${esc(x.name)}</button>`).join('')}</div></div>` : ''}<div id="mg_tost" class="sub" style="margin:6px 0 0"></div></div>`;
+        elCamp.querySelectorAll('[data-ci]').forEach(bt => { bt.onclick = () => { curIdx = +bt.dataset.ci; toLoc = null; toCands = []; renderCampusBox(); resolveHospital(); }; });
+        const cp = elCamp.querySelector('#mg_cpaddr');
+        if (cp) cp.onclick = () => careCopyText([fallbackName, c.n, c.addr].filter(Boolean).join(' '), cp);
+        elCamp.querySelectorAll('[data-toc]').forEach(bt => { bt.onclick = () => { toLoc = toCands[+bt.dataset.toc] || null; renderCampusBox(); }; });
+    }
+
+    function renderRouteSkeleton() {
+        if (!careHasMapAuth()) {
+            elRoute.innerHTML = `<div class="loc-box"><b>到院路线规划与周边设施</b><p class="sub" style="margin:4px 0 8px">在线规划公交/地铁/步行/驾车路线及查询周边停车场、地铁站、药店，请先登录账号或通过医院患者码打开；您仍可直接复制上方院区地址或打开外部地图。</p>${!(typeof CARE_AUTH !== 'undefined' && CARE_AUTH && CARE_AUTH.token) ? '<button type="button" class="btn" id="mg_login">去登录账号</button>' : ''}</div>`;
+            const lb = elRoute.querySelector('#mg_login');
+            if (lb) lb.onclick = () => { close(); const g = document.getElementById('authGate'); if (g) g.hidden = false; careAuthShowForm('login'); careSetAuthMsg('登录后即可在线查询医院路线与周边设施。'); };
+            elNear.innerHTML = '';
+            return;
+        }
+        elRoute.innerHTML = `<div class="loc-box"><b>到院交通路线</b>
+<label style="margin:6px 0 4px">我的出发地点</label>
+<div class="row"><input id="mg_fq" placeholder="输入出发地，如 地铁站/小区名" value="${esc(fromLoc ? fromLoc.name : '')}"><button type="button" class="ghost" id="mg_fs" style="flex:0 0 auto">搜起点</button></div>
+<div class="row" style="margin-top:8px"><button type="button" class="ghost" id="mg_gps">使用当前位置定位</button></div>
+<div id="mg_fcands"></div>
+<div class="seg-tabs" role="group" aria-label="出行方式">${[['transit', '公交/地铁'], ['walking', '步行'], ['driving', '驾车']].map(m => `<button type="button" data-rm="${m[0]}" aria-pressed="${routeMode === m[0]}">${m[1]}</button>`).join('')}</div>
+<button type="button" class="btn" id="mg_go" style="width:100%"${busy ? ' disabled' : ''}>规划到院路线</button>
+<div id="mg_rout"></div></div>`;
+        elNear.innerHTML = `<div class="loc-box"><div class="tlh" style="margin-bottom:4px"><b>医院周边便民设施</b><div style="display:flex;gap:4px">${[500, 1000].map(r => `<button type="button" class="chip" data-rad="${r}" aria-pressed="${radius === r}" style="min-height:32px;padding:2px 10px;font-size:12px">${r}m</button>`).join('')}</div></div>
+<div class="nearby-grid">${[['parking', '停车场'], ['subway', '地铁站'], ['bus', '公交站'], ['pharmacy', '周边药店'], ['restaurant', '餐饮'], ['toilet', '公共厕所']].map(c => `<button type="button" class="ghost" data-ncat="${c[0]}" data-nlbl="${c[1]}">${c[1]}</button>`).join('')}</div>
+<div id="mg_nout"></div></div>`;
+
+        elRoute.querySelectorAll('[data-rm]').forEach(bt => { bt.onclick = () => { routeMode = bt.dataset.rm; elRoute.querySelectorAll('[data-rm]').forEach(x => x.setAttribute('aria-pressed', x === bt ? 'true' : 'false')); }; });
+        elRoute.querySelector('#mg_fs').onclick = searchFrom;
+        elRoute.querySelector('#mg_gps').onclick = useCurrentGps;
+        elRoute.querySelector('#mg_go').onclick = runRoute;
+        elNear.querySelectorAll('[data-rad]').forEach(bt => { bt.onclick = () => { radius = +bt.dataset.rad; elNear.querySelectorAll('[data-rad]').forEach(x => x.setAttribute('aria-pressed', x === bt ? 'true' : 'false')); }; });
+        elNear.querySelectorAll('[data-ncat]').forEach(bt => { bt.onclick = () => runNearby(bt.dataset.ncat, bt.dataset.nlbl); });
+    }
+
+    async function resolveHospital() {
+        if (!careHasMapAuth()) return;
+        const c = items[curIdx] || items[0];
+        const q = [fallbackName, c.n !== fallbackName ? c.n : '', c.addr].filter(Boolean).join(' ').trim() || fallbackName;
+        const st = elCamp.querySelector('#mg_tost');
+        if (st) st.textContent = '正在解析医院坐标…';
+        try {
+            const r = await careMapReq('/api/places/suggest', { q, loc: fromLoc || undefined });
+            if (r.ok && r.data) {
+                toCands = Array.isArray(r.data.list) ? r.data.list : [];
+                toLoc = toCands[0] || null;
+                renderCampusBox();
+                const st2 = elCamp.querySelector('#mg_tost');
+                if (st2) {
+                    if (r.data.unconfigured) st2.textContent = '服务端暂未配置地图接口密钥，可使用上方「复制地址」或「外部地图查看」。';
+                    else if (!toLoc) st2.textContent = '暂未检索到精确坐标，可点上方「外部地图查看」或手动填写出发地后重试。';
+                    else st2.textContent = '';
+                }
+            } else if (st) st.textContent = (r.data && r.data.msg) || '医院坐标解析失败';
+        } catch (e) { if (st) st.textContent = '网络异常，医院坐标解析失败'; }
+    }
+
+    async function loadSavedLocation() {
+        if (!careHasMapAuth()) return;
+        try {
+            const base = String(typeof CARE_API_BASE === 'string' ? CARE_API_BASE : (typeof AI_BASE === 'string' ? AI_BASE : '')).replace(/\/+$/, '');
+            const qs = [];
+            if (typeof ACCESS_TOKEN === 'string' && ACCESS_TOKEN) {
+                qs.push('access=' + encodeURIComponent(ACCESS_TOKEN));
+                const tid = typeof careTenant === 'function' ? careTenant() : '';
+                if (tid) qs.push('tenant_id=' + encodeURIComponent(tid));
+            }
+            const headers = {};
+            if (typeof CARE_AUTH !== 'undefined' && CARE_AUTH && CARE_AUTH.token) headers.Authorization = 'Bearer ' + CARE_AUTH.token;
+            if (typeof ACCESS_TOKEN === 'string' && ACCESS_TOKEN) headers['X-Care-Access'] = ACCESS_TOKEN;
+            const r = await fetch(base + '/api/location' + (qs.length ? '?' + qs.join('&') : ''), { headers });
+            const j = await r.json().catch(() => null);
+            if (r.ok && j && j.ok && j.location && !fromLoc) {
+                fromLoc = j.location;
+                const fq = elRoute.querySelector('#mg_fq');
+                if (fq && fromLoc.name) fq.value = fromLoc.name;
+            }
+        } catch (e) { }
+    }
+
+    function useCurrentGps() {
+        const fc = elRoute.querySelector('#mg_fcands');
+        if (!navigator.geolocation) { if (fc) fc.innerHTML = '<p class="sub">当前浏览器不支持定位，请输入出发地名搜索。</p>'; return; }
+        if (fc) fc.innerHTML = '<p class="sub">正在获取当前位置…</p>';
+        navigator.geolocation.getCurrentPosition(async pos => {
+            fromLoc = { lat: pos.coords.latitude, lng: pos.coords.longitude, cs: 'wgs84', name: '我的当前位置' };
+            const fq = elRoute.querySelector('#mg_fq'); if (fq) fq.value = '我的当前位置';
+            if (fc) fc.innerHTML = '<p class="sub" style="color:var(--c)">已获取当前定位，可直接点「规划到院路线」。</p>';
+            try { await careMapReq('/api/location', { location: fromLoc }); } catch (e) { }
+            if (!toLoc) resolveHospital();
+        }, err => {
+            if (fc) fc.innerHTML = '<p class="sub">未能获取定位（' + esc((err && err.message) || '权限未开启') + '），请直接输入出发地名搜索。</p>';
+        }, { enableHighAccuracy: true, timeout: 10000 });
+    }
+
+    async function searchFrom() {
+        const fq = elRoute.querySelector('#mg_fq'), fc = elRoute.querySelector('#mg_fcands');
+        const q = String(fq ? fq.value : '').trim();
+        if (!q || q === '我的当前位置') { if (fc) fc.innerHTML = '<p class="sub">请输入出发地名后再点搜索。</p>'; return; }
+        if (fc) fc.innerHTML = '<p class="sub">正在搜索出发地…</p>';
+        try {
+            const r = await careMapReq('/api/places/suggest', { q, loc: toLoc || undefined });
+            if (r.ok && r.data && Array.isArray(r.data.list) && r.data.list.length) {
+                fromCands = r.data.list.slice(0, 5);
+                fromLoc = fromCands[0];
+                fc.innerHTML = '<div class="chips" style="padding:6px 0">' + fromCands.map((x, i) => `<button type="button" class="chip" data-frc="${i}" aria-pressed="${i === 0}">${esc(x.name)}</button>`).join('') + '</div>';
+                fc.querySelectorAll('[data-frc]').forEach(bt => {
+                    bt.onclick = () => {
+                        fromLoc = fromCands[+bt.dataset.frc];
+                        fc.querySelectorAll('[data-frc]').forEach(x => x.setAttribute('aria-pressed', x === bt ? 'true' : 'false'));
+                        if (fq && fromLoc) fq.value = fromLoc.name;
+                    };
+                });
+            } else {
+                if (fc) fc.innerHTML = '<p class="sub">' + esc((r.data && r.data.notes && r.data.notes[0]) || (r.data && r.data.msg) || '没有找到该地点，请换个地名试一试。') + '</p>';
+            }
+        } catch (e) { if (fc) fc.innerHTML = '<p class="sub">搜索出发地失败，请检查网络。</p>'; }
+    }
+
+    const fmtDist = v => typeof v === 'number' && Number.isFinite(v) ? (v >= 1000 ? (v / 1000).toFixed(1) + ' 公里' : Math.round(v) + ' 米') : String(v || '');
+    const fmtDur = v => {
+        if (typeof v !== 'number' || !Number.isFinite(v)) return String(v || '');
+        if (v < 60) return '约 1 分钟';
+        const m = Math.round(v / 60);
+        return m >= 60 ? (Math.floor(m / 60) + ' 小时 ' + (m % 60 ? (m % 60) + ' 分钟' : '')) : ('约 ' + m + ' 分钟');
+    };
+    const fmtLeg = (l, rt) => {
+        if (typeof l === 'string') return l;
+        if (!l || typeof l !== 'object') return '';
+        if (l.kind === 'walk') return '步行约 ' + fmtDist(l.distance) + '（' + fmtDur(l.duration) + '）前往 ' + (l.to || (l.to_kind === 'dest' ? '目的地' : '站点'));
+        if (l.kind === 'bus') {
+            const v = Array.isArray(rt && rt.vehicles) ? rt.vehicles[l.vi] : null;
+            return v ? ('乘坐 ' + (v.name || '公交/地铁') + '（' + (v.start_name || '') + ' → ' + (v.end_name || '') + (v.stop_num ? ' · ' + v.stop_num + '站' : '') + '）') : '乘车段';
+        }
+        return '';
+    };
+
+    async function runRoute() {
+        const rout = elRoute.querySelector('#mg_rout');
+        if (!fromLoc) { if (rout) rout.innerHTML = '<p class="sub">请先点「使用当前位置定位」或搜索并选择一个出发地。</p>'; return; }
+        if (!toLoc) { await resolveHospital(); }
+        if (!toLoc) { if (rout) rout.innerHTML = '<p class="sub">暂无医院位置坐标，请先点上方「外部地图查看」。</p>'; return; }
+        if (rout) rout.innerHTML = '<p class="sub">正在规划路线…</p>';
+        try {
+            const r = await careMapReq('/api/places/route', { mode: routeMode, from: fromLoc, to: toLoc });
+            if (!r.ok || !r.data) { if (rout) rout.innerHTML = '<p class="sub">' + esc((r.data && r.data.msg) || '路线规划失败，可使用上方外部地图。') + '</p>'; return; }
+            const routes = Array.isArray(r.data.routes) ? r.data.routes : [];
+            let html = '';
+            if (!routes.length) {
+                html = '<p class="sub">未查到可选路线，可尝试切换出行方式或打开外部地图。</p>';
+            } else {
+                html += routes.slice(0, 3).map((rt, idx) => `<div class="route-card"><div class="route-head"><b>方案 ${idx + 1} · ${esc(fmtDur(rt.duration))}</b><span class="sub" style="margin:0">${esc([fmtDist(rt.distance), rt.eta ? '预计 ' + rt.eta + ' 到' : '', rt.walk ? '步行 ' + fmtDist(rt.walk) : ''].filter(Boolean).join(' · '))}</span></div>${rt.closed ? '<div class="warn" style="font-size:13px;margin-bottom:4px">当前部分班次可能已停运，请核对末班车时间</div>' : ''}${Array.isArray(rt.legs) ? rt.legs.map(l => fmtLeg(l, rt)).filter(Boolean).map(t => `<div class="route-leg">${esc(t)}</div>`).join('') : ''}${(!Array.isArray(rt.legs) || !rt.legs.length) && Array.isArray(rt.steps) ? rt.steps.slice(0, 8).map(s => `<div class="route-leg">${esc(s)}</div>`).join('') : ''}${Array.isArray(rt.vehicles) && rt.vehicles.length ? `<div class="sub" style="margin:6px 0 0">首末班参考：${rt.vehicles.map(v => esc(v.name + '（' + (v.first_time || '?') + '–' + (v.last_time || '?') + '）')).join('；')}</div>` : ''}</div>`).join('');
+            }
+            if (r.data.link) html += `<div class="row" style="margin-top:8px"><a class="lnkg" href="${esc(r.data.link)}" target="_blank" rel="noopener noreferrer">在地图网页中查看全程导航</a></div>`;
+            if (rout) rout.innerHTML = html + '<div id="mg_smap"></div>';
+            const smCenter = (r.data.to && Number.isFinite(Number(r.data.to.lat))) ? { lat: r.data.to.lat, lng: r.data.to.lng, cs: 'bd09ll' } : toLoc;
+            const smFrom = (r.data.from && Number.isFinite(Number(r.data.from.lat))) ? { lat: r.data.from.lat, lng: r.data.from.lng, cs: 'bd09ll' } : fromLoc;
+            if (smCenter && smFrom) {
+                const sm = await careMapReq('/api/places/staticmap', { c: smCenter, p: [smFrom, smCenter] }, true);
+                if (sm.ok && sm.blob) {
+                    const u = URL.createObjectURL(sm.blob); mapBlobUrls.push(u);
+                    const box = rout && rout.querySelector('#mg_smap');
+                    if (box) box.innerHTML = `<img class="map-img" src="${u}" alt="医院位置示意图">`;
+                }
+            }
+        } catch (e) { if (rout) rout.innerHTML = '<p class="sub">路线规划请求失败，请检查网络。</p>'; }
+    }
+
+    async function runNearby(cat, label) {
+        const nout = elNear.querySelector('#mg_nout');
+        if (!toLoc) { await resolveHospital(); }
+        if (!toLoc) { if (nout) nout.innerHTML = '<p class="sub">暂无医院定位坐标，请先打开「外部地图查看」检索周边' + esc(label) + '。</p>'; return; }
+        if (nout) nout.innerHTML = '<p class="sub">正在查找医院周边' + esc(label) + '…</p>';
+        try {
+            const r = await careMapReq('/api/places/nearby', { cat, center: toLoc, radius, limit: 8 });
+            if (!r.ok || !r.data) { if (nout) nout.innerHTML = '<p class="sub">' + esc((r.data && r.data.msg) || '周边检索失败') + '</p>'; return; }
+            const list = Array.isArray(r.data.list) ? r.data.list : [];
+            if (!list.length) { nout.innerHTML = '<p class="sub">医院 ' + radius + 'm 内暂未找到相关' + esc(label) + '，可切换 1000m 再试。</p>'; return; }
+            nout.innerHTML = `<div class="sub" style="margin:6px 0">${esc(r.data.headline || ('周边' + label))}</div>` + list.map(x => {
+                const walkTxt = x.walk && typeof x.walk === 'object' ? ('步行 ' + fmtDist(x.walk.distance) + (x.walk.duration ? '（' + fmtDur(x.walk.duration) + '）' : '')) : (x.walk || '');
+                const linesTxt = Array.isArray(x.lines) ? x.lines.join('、') : (x.lines || '');
+                const timesTxt = Array.isArray(x.times) ? x.times.map(t => t && typeof t === 'object' ? (t.name + (t.first && t.last ? '（首 ' + t.first + ' 末 ' + t.last + '）' : (t.note ? '（' + t.note + '）' : ''))) : String(t || '')).filter(Boolean).join('；') : (x.times || '');
+                return `<div class="route-card" style="margin-top:6px"><div class="route-head"><b>${esc(x.name)}</b><span class="sub" style="margin:0">${esc([fmtDist(x.distance), walkTxt].filter(Boolean).join(' · '))}</span></div>${x.address ? `<div class="sub" style="margin:0">${esc(x.address)}</div>` : ''}${linesTxt ? `<div class="sub" style="margin:2px 0 0">线路：${esc(linesTxt)}</div>` : ''}${timesTxt ? `<div class="sub" style="margin:2px 0 0">${esc(timesTxt)}</div>` : ''}</div>`;
+            }).join('');
+        } catch (e) { if (nout) nout.innerHTML = '<p class="sub">周边检索请求失败，请检查网络。</p>'; }
+    }
+
+    renderStepBox();
+    renderCampusBox();
+    renderRouteSkeleton();
+    loadSavedLocation().then(resolveHospital);
+}
+function careExtractBlock(text, header) {
+    const idx = text.indexOf(header);
+    if (idx < 0) return '';
+    const rest = text.slice(idx + header.length).replace(/^\s*\n/, '');
+    const next = rest.search(/\n【[^】]+】/);
+    return (next >= 0 ? rest.slice(0, next) : rest).trim();
+}
+function formatCareTranslatedHtml(text) {
+    return String(text || '').split(/\r?\n/).map(line => {
+        const t = line.trim();
+        if (!t) return '';
+        if (/^【[^】]+】$/.test(t)) return `<h4>${esc(t.slice(1, -1))}</h4>`;
+        return `<div>${esc(line)}</div>`;
+    }).join('');
+}
+function openCareBigCard(title, text) {
+    document.querySelectorAll('.bigcard-ov').forEach(x => x.remove());
+    const o = document.createElement('div');
+    o.className = 'bigcard-ov';
+    o.setAttribute('role', 'dialog');
+    o.setAttribute('aria-modal', 'true');
+    o.innerHTML = `<div><div class="bigcard-k">${esc(title)}</div></div><div class="bigcard-txt">${esc(text)}</div><div><div class="bigcard-sub">仅供诊室沟通辅助，具体以接诊医生面诊核实为准。</div><div class="bar" style="margin-top:14px"><button type="button" class="ghost" id="bc_spk">朗读</button><button type="button" class="btn" id="bc_x">关闭</button></div></div>`;
+    document.body.appendChild(o);
+    o.querySelector('#bc_x').onclick = () => o.remove();
+    o.querySelector('#bc_spk').onclick = () => {
+        if (window.CA && typeof window.CA.speak === 'function') window.CA.speak(text, true);
+        else if ('speechSynthesis' in window) { try { window.speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = 'zh-CN'; window.speechSynthesis.speak(u); } catch (e) { } }
+    };
+}
+function openCareTranslate(initMode) {
+    if (isBasicTier()) { toastMsg('当前医院为通用版，不含 AI 智能端'); return; }
+    if (!careHasMapAuth()) {
+        const g = document.getElementById('authGate'); if (g) g.hidden = false;
+        careAuthShowForm('login');
+        careSetAuthMsg('登录后才能使用医患沟通翻译。本机档案不受影响。');
+        return;
+    }
+    document.querySelectorAll('.ov.caretr').forEach(x => x.remove());
+    let mode = initMode === 'dialect_to_std' ? 'dialect_to_std' : 'med_to_plain';
+    let dialect = '自动识别', busy = false, lastResult = '';
+    const DIALECTS = ['自动识别', '粤语', '川渝话', '东北话', '吴语（上海/江浙）', '闽南语', '湘语', '客家话', '中原/北方方言'];
+    const SAMPLES = {
+        med_to_plain: [
+            '双肺纹理增多，建议门诊随访',
+            '糖化血红蛋白偏高，建议空腹复查并带目前在用的药盒',
+            '窦性心律不齐，目前无需特殊处理，若觉心慌再复查'
+        ],
+        dialect_to_std: [
+            '我这两天心口窝闷得慌，晚上躺平就喘不过气',
+            '肚脐眼边上隐隐作痛，一吃油的就拉肚子',
+            '膝盖一变天就酸胀发凉，上下楼梯不得劲'
+        ]
+    };
+    const cp = cur();
+    const defCtx = cp ? [cp.data && cp.data.hosp, typeof dn === 'function' ? dn(cp) : ''].filter(Boolean).join(' · ') : '';
+    const o = document.createElement('div');
+    o.className = 'ov caretr';
+    o.innerHTML = `<div class="mod mod-wide">
+<div class="tlh" style="margin-bottom:4px"><h2 style="margin:0">医患双向沟通翻译</h2><button class="ghost" id="ct_x" style="min-height:36px;padding:4px 10px">关闭</button></div>
+<p class="sub" style="margin:0">只帮助双方听懂彼此的意思，不做疾病诊断或用药决定；急症请拨打 120。</p>
+<div class="seg-tabs" role="tablist" aria-label="翻译方向">
+<button type="button" data-ctm="med_to_plain" aria-pressed="${mode === 'med_to_plain'}">听懂医生的话（术语译大白话）</button>
+<button type="button" data-ctm="dialect_to_std" aria-pressed="${mode === 'dialect_to_std'}">方言转普通话（给医生看）</button>
+</div>
+<div id="ct_diawrap"></div>
+<label for="ct_ctx" style="margin-top:8px">就诊背景（可选，不填身份证/手机号）</label>
+<input id="ct_ctx" maxlength="160" placeholder="如：心内科复诊 / 刚做完胃镜" value="${esc(defCtx)}">
+<label for="ct_in" id="ct_inlbl"></label>
+<textarea id="ct_in" maxlength="2000" style="min-height:110px"></textarea>
+<div id="ct_chips" class="chips" style="padding:6px 0 4px"></div>
+<div class="bar" style="margin-top:8px">
+<button type="button" class="ghost" id="ct_voice">语音输入</button>
+<button type="button" class="ghost" id="ct_clr">清空</button>
+<button type="button" class="btn" id="ct_go">开始翻译</button>
+</div>
+<div id="ct_out" aria-live="polite"></div>
+</div>`;
+    document.body.appendChild(o);
+    const close = () => o.remove();
+    o.onclick = e => { if (e.target === o) close(); };
+    o.querySelector('#ct_x').onclick = close;
+
+    const elDiaWrap = o.querySelector('#ct_diawrap'), elInLbl = o.querySelector('#ct_inlbl'), elIn = o.querySelector('#ct_in'), elChips = o.querySelector('#ct_chips'), elOut = o.querySelector('#ct_out'), btGo = o.querySelector('#ct_go');
+
+    function syncModeUi() {
+        o.querySelectorAll('[data-ctm]').forEach(b => b.setAttribute('aria-pressed', b.dataset.ctm === mode ? 'true' : 'false'));
+        if (mode === 'dialect_to_std') {
+            elDiaWrap.innerHTML = `<label for="ct_dia" style="margin-top:4px">患者常说的方言</label><select id="ct_dia">${DIALECTS.map(d => `<option ${d === dialect ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select>`;
+            elDiaWrap.querySelector('#ct_dia').onchange = e => { dialect = e.target.value; };
+            elInLbl.textContent = '把患者说的方言或口述打出来（或点下方语音）';
+            elIn.placeholder = '例如：我这两天心口窝闷得慌，晚上躺倒就气短';
+        } else {
+            elDiaWrap.innerHTML = '';
+            elInLbl.textContent = '贴入医生说的话、检查名称或出院嘱咐';
+            elIn.placeholder = '例如：双肺纹理增多 / 糖化血红蛋白 / 建议低盐饮食随访';
+        }
+        elChips.innerHTML = (SAMPLES[mode] || []).map(s => `<button type="button" class="chip" data-cts="${esc(s)}">${esc(s)}</button>`).join('');
+        elChips.querySelectorAll('[data-cts]').forEach(b => { b.onclick = () => { elIn.value = b.dataset.cts; elIn.focus(); }; });
+    }
+
+    o.querySelectorAll('[data-ctm]').forEach(b => { b.onclick = () => { if (busy) return; mode = b.dataset.ctm; syncModeUi(); }; });
+    o.querySelector('#ct_clr').onclick = () => { elIn.value = ''; elOut.innerHTML = ''; lastResult = ''; elIn.focus(); };
+    o.querySelector('#ct_voice').onclick = () => {
+        const fill = t => { elIn.value = (elIn.value.trim() ? elIn.value.trim() + ' ' : '') + t; elIn.focus(); };
+        if (window.CA && typeof window.CA.openVoice === 'function') window.CA.openVoice(fill);
+        else toastMsg('当前浏览器不支持语音识别，请手动输入或换用 Safari / Chrome');
+    };
+
+    btGo.onclick = async () => {
+        if (busy) return;
+        const raw = String(elIn.value || '').trim();
+        if (!raw) { toastMsg('请先填写需要翻译的内容'); elIn.focus(); return; }
+        busy = true; btGo.disabled = true; btGo.textContent = '翻译中…';
+        elOut.innerHTML = '<div class="tr-out">正在整理清晰表达…</div>';
+        try {
+            const ctxVal = maskSensitive(String((o.querySelector('#ct_ctx') || {}).value || '').trim());
+            const r = await careMapReq('/api/care/translate', {
+                mode,
+                dialect: mode === 'dialect_to_std' ? dialect : '',
+                context: ctxVal,
+                text: maskSensitive(raw)
+            });
+            if (!r.ok || !r.data) {
+                elOut.innerHTML = `<div class="tr-out" style="color:#b3261e">${esc((r.data && r.data.msg) || careErr(r.status, r.data))}</div>`;
+            } else {
+                lastResult = String(r.data.translated || '').trim();
+                const bigTarget = mode === 'dialect_to_std'
+                    ? (careExtractBlock(lastResult, '【给医生看的标准普通话】') || lastResult)
+                    : (careExtractBlock(lastResult, '【大白话意思】') || lastResult);
+                elOut.innerHTML = (r.data.redacted ? '<p class="sub" style="margin:8px 0 0">已自动遮盖手机号或证件号等敏感信息。</p>' : '')
+                    + `<div class="tr-out">${formatCareTranslatedHtml(lastResult)}</div>`
+                    + `<div class="tr-actions"><button type="button" class="ghost" id="ct_spk">朗读出来</button><button type="button" class="btn" id="ct_big">大字展示给医生看</button><button type="button" class="ghost" id="ct_cp">复制结果</button>${cur() ? '<button type="button" class="ghost" id="ct_ask">加入想问清单</button>' : ''}</div>`;
+                elOut.querySelector('#ct_spk').onclick = () => {
+                    if (window.CA && typeof window.CA.speak === 'function') window.CA.speak(bigTarget || lastResult, true);
+                    else if ('speechSynthesis' in window) { try { window.speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(bigTarget || lastResult); u.lang = 'zh-CN'; window.speechSynthesis.speak(u); } catch (e) { } }
+                };
+                elOut.querySelector('#ct_big').onclick = () => openCareBigCard(mode === 'dialect_to_std' ? '给医生看（标准普通话）' : '医学用语大白话解释', bigTarget || lastResult);
+                elOut.querySelector('#ct_cp').onclick = () => careCopyText(lastResult, elOut.querySelector('#ct_cp'));
+                const askBtn = elOut.querySelector('#ct_ask');
+                if (askBtn) askBtn.onclick = () => {
+                    const p0 = cur(); if (!p0) return;
+                    const qBlock = careExtractBlock(lastResult, '【下次可以问医生的问题】') || careExtractBlock(lastResult, '【建议可向患者补充确认】') || bigTarget;
+                    const lines = qBlock.split(/\r?\n/).map(x => x.replace(/^[\d.\-、•\s]+/, '').trim()).filter(x => x && !/请医生.*核实|不作诊疗结论/.test(x)).slice(0, 3);
+                    if (!lines.length) { toastMsg('没有可加入的问题条目'); return; }
+                    p0.data = p0.data || {};
+                    const cu = String(p0.data.ask || '');
+                    const added = lines.filter(l => !cu.split('\n').some(ex => ex.trim() === l));
+                    if (!added.length) { toastMsg('这些问题已在想问清单里'); return; }
+                    p0.data.ask = (cu.trim() ? cu.replace(/\s+$/, '') + '\n' : '') + added.join('\n');
+                    save(); view();
+                    toastMsg('已加入“' + niceMember(p0.member) + '”的想问清单');
+                };
+            }
+        } catch (e) {
+            elOut.innerHTML = '<div class="tr-out" style="color:#b3261e">网络异常，翻译失败，请稍后重试。</div>';
+        } finally {
+            busy = false; btGo.disabled = false; btGo.textContent = '开始翻译';
+        }
+    };
+    syncModeUi();
+}
 function extra(act, b, p) {
     const g = id => document.getElementById(id), f = s => { s = s.trim(); return s === '' || isNaN(+s) ? '' : +s; };
+    if (act === 'mapguide') { openMapGuide({ campusIndex: b.dataset.ci != null ? +b.dataset.ci : undefined }); return 2; }
+    if (act === 'mapstep') { openMapGuide({ loc: b.dataset.loc || '', step: b.dataset.step || '', time: b.dataset.time || '' }); return 2; }
+    if (act === 'caretr') { openCareTranslate(b.dataset.mode || 'med_to_plain'); return 2; }
     if (act === 'psel') { S.cur = b.dataset.id; S.view = 'home'; S.tab = 'info'; return 1; }
     if (act === 'consent') { if (!UP_OK) { toastMsg('这家医院还没有开启记录上传'); return 2; } consentAsk(() => { }); return 2; }
     if (act === 'showask') {
@@ -4405,7 +4903,7 @@ const HOSP = { demo: { hideRef: true, ai: '', c: '#2563eb', n: '康宁医院', w
         show: [{ t: '儿童口腔检查（示例）', d: '了解牙齿萌出和清洁情况，是否需要其他处理由医生判断。', img: 'img/demo/oral.jpg', tag: '口腔' }, { t: '成人洁牙（示例）', d: '用于展示服务项目的呈现方式。' }],
         pre: [{ t: '空腹抽血', d: '一般需空腹 8–12 小时，具体以检查通知为准。' }, { t: '腹部超声', d: '按通知要求空腹或憋尿，具体以检查通知为准。' }],
         tel: { n: '康宁医院 VIP 服务电话', num: '010-00000000' }, sched: [{ wd: '周一', ap: '上午', dp: '内科', dr: '张医生' }, { wd: '周二', ap: '下午', dp: '口腔科', dr: '李医生' }, { wd: '周三', ap: '上午', dp: '内科', dr: '张医生' }, { wd: '周四', ap: '下午', dp: '儿科', dr: '王医生' }, { wd: '周五', ap: '上午', dp: '中医科', dr: '陈医生', nt: '以当日排班为准' }, { wd: '周六', ap: '上午', dp: '内科', dr: '张医生' }], book: { n: '医院官方预约入口', url: 'https://example.com/' },
-        jny: [{ id: 'scope', t: '胃肠镜检查准备（示例）', note: '示例内容，具体请以医院发给您的检查通知为准。', steps: [{ t: '确认检查时间和地点', d: '看一下预约短信或检查单上的时间' }, { t: '按医院要求准备饮食', d: '以医院发的饮食说明为准' }, { t: '向医生说明正在用的药', d: '把药名带上，由医生决定怎么处理' }, { t: '携带证件和既往报告' }, { t: '检查后记录医生交代的事项', d: '回到「档案」里记下复查时间' }] }, { id: 'revisit', t: '复诊前整理（示例）', steps: [{ t: '整理上次的检查报告' }, { t: '写下近期症状变化' }, { t: '列出现在用的药' }, { t: '写下想问医生的问题' }, { t: '生成复诊摘要带去就诊' }] }],
+        jny: [{ id: 'scope', t: '胃肠镜检查准备（示例）', note: '示例内容，具体请以医院发给您的检查通知为准。', steps: [{ t: '确认检查时间和地点', d: '看一下预约短信或检查单上的时间', time: '检查前 30 分钟签到', location: '门诊楼 2 层 · 内镜中心分诊台' }, { t: '按医院要求准备饮食', d: '以医院发的饮食说明为准' }, { t: '向医生说明正在用的药', d: '把药名带上，由医生决定怎么处理' }, { t: '携带证件和既往报告', location: '门诊 1 层综合服务台旁取号机' }, { t: '检查后记录医生交代的事项', d: '回到「档案」里记下复查时间' }] }, { id: 'revisit', t: '复诊前整理（示例）', steps: [{ t: '整理上次的检查报告' }, { t: '写下近期症状变化' }, { t: '列出现在用的药' }, { t: '写下想问医生的问题' }, { t: '生成复诊摘要带去就诊', location: '专科门诊分诊台签到' }] }],
         act: [{ id: 'spring', t: '惠民服务小转盘（示例）', kind: 'wheel', per: 'day', valid: 30, pin: '1234', rule: '同一设备每天一次，凭该凭证到院核销，30 天内有效。', note: '服务内容和数量由医院设置。', items: [{ t: '定制保温杯一个', g: '一等奖', q: '数量以现场实际供应为准', d: '到服务台领取（示例）' }, { t: '文创笔记本套装', g: '二等奖', d: '到服务台领取（示例）' }, { t: '停车券一张', d: '到服务台领取（示例）' }, { t: '谢谢参与' }, { t: '健康手册一本', d: '到服务台领取（示例）' }, { t: '便携雨衣一件', g: '三等奖', d: '到服务台领取（示例）' }, { t: '定制手提袋一个', g: '三等奖', d: '到服务台领取（示例）' }, { t: '咖啡一杯', d: '到院内咖啡区兑换（示例）' }] }, { id: 'family', t: '亲子家庭转盘（示例）', kind: 'wheel', per: 'once', valid: 30, pin: '1234', rule: '同一设备限一次，30 天内凭该凭证到院核销。', note: '适合儿科、妇产科等家庭就诊场景。', items: [{ t: '儿童画册一本', d: '到服务台领取（示例）' }, { t: '儿童贴纸一套', d: '到服务台领取（示例）' }, { t: '停车券两张', d: '到服务台领取（示例）' }, { t: '谢谢参与' }, { t: '帆布袋一个', d: '到服务台领取（示例）' }, { t: '亲子绘本一本', d: '到服务台领取（示例）' }] }, { id: 'qian', t: '惠民服务抽签筒（示例）', kind: 'draw', per: 'day', need: 1, valid: 14, pin: '1234', rule: '同一设备每天一次，14 天内有效；需先完成一个就诊流程（整理打卡）。', note: '签文即服务，由医院提供。', items: [{ t: '咖啡一杯', d: '到院内咖啡区兑换（示例）' }, { t: '谢谢参与' }, { t: '帆布袋一个', d: '到服务台领取（示例）' }, { t: '健康手册一本', d: '到服务台领取（示例）' }, { t: '再来一次明天见', n: 1 }] }, { id: 'visit', t: '复诊守约签（示例）', kind: 'draw', need: 1, per: 'once', valid: 60, pin: '1234', rule: '需整理打卡 1 次（完成一个就诊流程，或复诊日期后保存复诊后记录，各记 1 次），凭证到前台核销，60 天内有效。', note: '鼓励按约复诊，由医院提供。', items: [{ t: '咖啡券两张', d: '到服务台领取（示例）' }, { t: '停车券一张', d: '到服务台领取（示例）' }, { t: '保温杯一个', d: '到服务台领取（示例）' }, { t: '笔记本一本', d: '到服务台领取（示例）' }, { t: '谢谢参与' }] }, { id: 'fest', t: '节日惠民签（示例）', kind: 'draw', per: 'once', valid: 30, pin: '1234', rule: '节日期间同一设备一次，30 天内有效。', note: '节日活动，奖项由医院设置。', items: [{ t: '晴雨伞一把', d: '到服务台领取（示例）' }, { t: '文创书签一套', d: '到服务台领取（示例）' }, { t: '咖啡一杯', d: '到院内咖啡区兑换（示例）' }, { t: '文创帆布袋一个', d: '到服务台领取（示例）' }, { t: '谢谢参与' }] }, { id: 'health', t: '健康小课堂签（示例）', kind: 'draw', per: 'free', valid: 30, pin: '1234', rule: '无次数限制，可多次参与，仅作互动。', note: '抽到的是科普主题，不涉及疾病判断。', items: [{ t: '早餐搭配小贴士', d: '均衡饮食的日常小建议，仅作科普' }, { t: '饭后散步的好处', d: '适量活动的日常小建议，仅作科普' }, { t: '规律作息怎么养成', d: '睡眠习惯小建议，仅作科普' }, { t: '看电子屏的护眼习惯', d: '用眼休息小建议，仅作科普' }, { t: '喝水小贴士', d: '日常饮水小建议，仅作科普' }] }],
         campus: [{ n: '本部', addr: '康宁路 1 号', tel: '010-00000001' }, { n: '东院', addr: '康宁路 99 号', tel: '010-00000002' }],
         l:'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTIiIGZpbGw9IiMyZjZiZmYiLz48cGF0aCBkPSJNMjYgMTRoMTJ2MTJoMTJ2MTJIMzh2MTJIMjZWMzhIMTRWMjZoMTJ6IiBmaWxsPSIjZmZmIi8+PC9zdmc+' } };
@@ -4439,9 +4937,8 @@ function cfgClean(o) {
     if (o.trial === true) c.trial = true;
     if (typeof o.icp === 'string') c.icp = o.icp.slice(0, 80);
     if (typeof o.gaba === 'string') c.gaba = o.gaba.slice(0, 80);
-    /* 记录上传：up=上传地址（https，本机测试可用 http://localhost…），tk=医院上传口令（64 位小写十六进制），两者都由后台「患者页上传设置」生成 */
+    /* 记录上传：新版统一使用患者访问码 /api/public/events，不再下发或保留旧版 tk 凭证 */
     if (typeof o.up === 'string' && o.up.trim().length <= 300 && (/^https:\/\/[A-Za-z0-9.\-]+(:\d{1,5})?(\/[^\s"<>]*)?$/.test(o.up.trim()) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?(\/[^\s"<>]*)?$/.test(o.up.trim()))) c.up = o.up.trim();
-    if (typeof o.tk === 'string' && /^[a-f0-9]{64}$/.test(o.tk.trim())) c.tk = o.tk.trim();
     /* 智能助手：旧配置 ai 仅为兼容读取；实际请求统一使用 deploy-config.js 中的后端地址 */
     if (typeof o.ai === 'string' && o.ai.trim().length <= 300 && (/^https:\/\/[A-Za-z0-9.\-]+(:\d{1,5})?(\/[^\s"<>]*)?$/.test(o.ai.trim()) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?(\/[^\s"<>]*)?$/.test(o.ai.trim()))) c.ai = o.ai.trim();
     c.vip = lst(o.vip, 100, x => ({ t: str(x.t, 80), d: str(x.d, 1000) }));
@@ -4705,9 +5202,10 @@ function flowStepDetails(x) {
     if (place) rows.push(place);
     if (materials) rows.push('材料：' + materials);
     const url = /^https:\/\/[^\s"'<>]+$/.test(x.official_url || '') || /^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?(\/[^\s"'<>]*)?$/.test(x.official_url || '') ? x.official_url : '';
+    const mapBtn = x.location ? '<button type="button" class="lnkg" style="margin-top:6px" data-act="mapstep" data-loc="' + esc(x.location) + '" data-step="' + esc(x.t || '') + '" data-time="' + esc(x.time || '') + '">查看该步位置与到院导诊</button>' : '';
     return (x.d && !rows.length ? '<span class="sub" style="display:block">' + esc(x.d) + '</span>' : '')
         + rows.map(v => '<span class="sub" style="display:block">' + esc(v) + '</span>').join('')
-        + (url ? '<a class="lnkg" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">医院官方说明</a>' : '');
+        + (mapBtn || url ? '<div class="row" style="margin-top:6px;flex-wrap:wrap">' + mapBtn + (url ? '<a class="lnkg" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">医院官方说明</a>' : '') + '</div>' : '');
 }
 function jnyCard() {
     const L = jnyList();
@@ -4717,7 +5215,7 @@ function jnyCard() {
     return '<details class="card hosp-jny"' + (S.jnyOpen ? ' open' : '') + ' style="border-left:4px solid ' + hc + '"><summary style="cursor:pointer"><div><b>就诊流程清单</b><div class="sub" style="margin:2px 0 0">' + L.length + ' 项 · 仅本机保存 · 以现场为准' + (actList().some(a => a.need) ? ' · 打卡 ' + chkAvail() + ' 次' : '') + '</div></div></summary>'
         + L.map((j, ji) => { const done = new Set(g[j.id] || []), n = j.steps.filter((x, i) => done.has(i)).length;
             return '<details class="fl" data-fk="jny_' + esc(j.id) + '"' + ((lo['jny_' + j.id] || (S.jnyOpen && ji === 0 && !L.some(x => lo['jny_' + x.id]))) ? ' open' : '') + '><summary><b>' + esc(j.t) + '</b>（' + n + '/' + j.steps.length + (n === j.steps.length ? ' 已完成' : '') + '）</summary>' + catalogImageHtml(j.img, j.t) + (j.note ? '<p class="sub">' + esc(j.note) + '</p>' : '')
-                + j.steps.map((x, i) => '<label class="item" style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" data-act="jtick" data-j="' + esc(j.id) + '" data-s="' + i + '"' + (done.has(i) ? ' checked' : '') + ' style="margin-top:4px;width:22px;height:22px;flex:none" aria-label="' + esc(x.t) + '"><span><b' + (done.has(i) ? ' style="text-decoration:line-through;opacity:.6"' : '') + '>' + (i + 1) + '. ' + esc(x.t) + '</b>' + flowStepDetails(x) + '</span></label>').join('')
+                + j.steps.map((x, i) => '<div class="item" style="display:flex;gap:10px;align-items:flex-start"><input id="jt_' + esc(j.id) + '_' + i + '" type="checkbox" data-act="jtick" data-j="' + esc(j.id) + '" data-s="' + i + '"' + (done.has(i) ? ' checked' : '') + ' style="margin-top:4px;width:22px;height:22px;flex:none" aria-label="' + esc(x.t) + '"><div style="flex:1;min-width:0"><label for="jt_' + esc(j.id) + '_' + i + '" style="display:inline;margin:0;color:var(--ink);cursor:pointer"><b' + (done.has(i) ? ' style="text-decoration:line-through;opacity:.6"' : '') + '>' + (i + 1) + '. ' + esc(x.t) + '</b></label>' + flowStepDetails(x) + '</div></div>').join('')
                 + (n ? '<div class="row"><button class="ghost" data-act="jreset" data-j="' + esc(j.id) + '">清空勾选</button></div>' : '') + '</details>'; }).join('') + '</details>';
 }
 function actCard() {
@@ -4875,8 +5373,8 @@ function hospCard() {
     const schH = schedHtml();
     if (!HP.w && !vip.length && !ann.length && !pre.length && !campus.length && !shw.length && !tel && !bk && !schH) return '';
     const hn = esc(HP.n);
-    const camp = campus.length ? '<details><summary><b>院区信息</b>（' + campus.length + '）</summary>' + campus.map(c => '<div class="item"><b>' + esc(c.n) + '</b>' + (c.addr ? '<div class="sub">' + esc(c.addr) + '</div>' : '') + (c.tel && /^[0-9+\-() ]{5,30}$/.test(c.tel) ? '<div class="row"><a class="lnkg" href="tel:' + esc(c.tel.replace(/[^0-9+]/g, '')) + '">' + esc(c.tel) + '</a></div>' : '') + '</div>').join('') + '</details>' : '';
-    const acts = (tel || bk) ? '<div class="row" style="margin-top:8px">' + (tel ? '<a class="lnkb" href="tel:' + esc(tel.num.replace(/[^0-9+]/g, '')) + '">' + esc(tel.n || '服务电话') + '：' + esc(tel.num) + '</a>' : '') + (bk ? '<a class="lnkg" href="' + esc(bk.url) + '" target="_blank" rel="noopener noreferrer">' + esc(bk.n || '医院预约入口') + '</a>' : '') + '</div>' : '';
+    const camp = campus.length ? '<details><summary><b>院区信息</b>（' + campus.length + '）</summary>' + campus.map((c, ci) => '<div class="item"><b>' + esc(c.n) + '</b>' + (c.addr ? '<div class="sub">' + esc(c.addr) + '</div>' : '') + '<div class="row" style="margin-top:6px;flex-wrap:wrap">' + (c.tel && /^[0-9+\-() ]{5,30}$/.test(c.tel) ? '<a class="lnkg" href="tel:' + esc(c.tel.replace(/[^0-9+]/g, '')) + '">' + esc(c.tel) + '</a>' : '') + '<button type="button" class="lnkg" data-act="mapguide" data-ci="' + ci + '">查路线与周边</button></div></div>').join('') + '</details>' : '';
+    const acts = '<div class="row" style="margin-top:8px;flex-wrap:wrap"><button type="button" class="lnkb" data-act="mapguide">到院路线与导诊位置</button>' + (tel ? '<a class="lnkb" href="tel:' + esc(tel.num.replace(/[^0-9+]/g, '')) + '">' + esc(tel.n || '服务电话') + '：' + esc(tel.num) + '</a>' : '') + (bk ? '<a class="lnkg" href="' + esc(bk.url) + '" target="_blank" rel="noopener noreferrer">' + esc(bk.n || '医院预约入口') + '</a>' : '') + '</div>';
     const sumParts = [vip.length && '权益', ann.length && '公告', pre.length && '准备', schH && '排班', shw.length && '项目'].filter(Boolean).join(' · ') || '服务介绍与联系方式';
     return '<details class="card hosp"' + (S.hospOpen ? ' open' : '') + ' style="border-left:4px solid ' + hc + '"><summary style="cursor:pointer"><div><b>' + lgImg(26) + hn + ' · 医院服务</b><div class="sub" style="margin:2px 0 0">' + sumParts + '</div></div></summary>' + (HP.w ? '<p class="sub">' + esc(HP.w) + '</p>' : '')
         + sec('VIP 服务权益', vip)
@@ -4917,7 +5415,12 @@ catch (e) {
     storeFail();
 } };
 const sha = async (s) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(x => x.toString(16).padStart(2, '0')).join('');
-const privacy = () => modal('<h2>隐私说明</h2><p class="sub">首次使用请先看一下，点底部按钮关闭后即可新建档案。</p><p>你录入的内容默认只保存在这台设备的浏览器里；仅当你主动上传打卡/核销，或使用智能助手提问时，相应内容才会发送到服务端。本机档案本身不会自动上传。</p><p>使用智能助手提问时，你的问题会连同最近几条对话发送到助手服务处理，服务端最多保留 7 天；请不要输入身份证号、完整手机号、住院号等敏感信息。</p>' + (UP_OK ? '<p>复诊打卡和核销记录是否上传给医院，由您自己选择；可随时在首页「更多工具与设置 → 上传记录」里修改。</p>' : '') + '<p>清理浏览器数据或更换设备会丢失资料，请定期在「数据备份」里导出。</p><p>本地保存不等于加密，请勿在公共设备使用。</p><details><summary>展开更多说明</summary><p>会保存的内容：档案信息、时间线记录、指标数值和你上传的图片。</p><p>清理浏览器数据、使用无痕模式或更换设备，都会丢失这些资料，请定期在「数据备份」里导出。</p><p><b>资料存在本机不等于已加密。</b>别人能打开你的手机或浏览器，就可能看到这些内容；备份文件默认也未加密（导出时可设密码），请勿放在公共设备或不可信的共享空间。</p><p>儿童档案请由监护人填写。</p><p class="sub">本工具仅作病程资料归档，不能替代医生面诊。</p></details><div class="bar"><button class="btn" data-go="x">我已阅读，开始使用</button></div>');
+const privacy = () => modal('<h2>隐私说明与数据去向</h2><p class="sub">首次使用请先确认以下四类数据的保存位置、留存时间与撤回方式。</p>'
+    + '<p><b>1. 本机个人档案（默认仅存本机）</b>：个人档案、时间线、指标与随手记录只存在当前设备的浏览器里，不会自动上传云端。清理浏览器缓存或更换设备即丢失，请在「数据备份」定期导出（可设密码）。</p>'
+    + (UP_OK ? '<p><b>2. 复诊打卡与核销记录（需您主动同意上传）</b>：仅上传打卡日期、流程名称、流水号与奖项（可选填称呼/手机尾号），不传病历正文；服务端校验 180 天内事件。可随时在首页「更多工具与设置 → 上传记录」点“不上传并撤回已传记录”，立即停止待传并请求删除本设备已传记录。</p>' : '')
+    + '<p><b>3. 智能助手问答（仅智能版开放）</b>：提问前会自动脱敏并请勿输入身份证、完整手机号或住院号；脱敏文本仅用于当次回复，服务端助手上下文与提醒记录最多保留 7 天后自动过期清理。</p>'
+    + '<p><b>4. 自愿云端精简摘要（可选）</b>：仅在您主动勾选知情同意后，脱敏并加密保存 300 字以内的复诊摘要；您可随时一键彻底删除服务端摘要，并标记禁止从历史备份快照（快照保留 90 天）中恢复。</p>'
+    + '<details><summary>展开更多说明</summary><p><b>资料存在本机不等于已加密。</b>别人能打开你的手机或浏览器，就可能看到这些内容；请勿在公共设备使用。</p><p>儿童档案请由监护人填写。本工具仅作病程资料归档与就诊准备，不能替代医生面诊。</p></details><div class="bar"><button class="btn" data-go="x">我已阅读，开始使用</button></div>');
 function acctInit() {
     try {
         if (navigator.storage && navigator.storage.persist)
@@ -5549,7 +6052,7 @@ function careTaskStepsHtml(t) {
         return '<div class="care-step ' + (done ? 'done' : '') + ' ' + (isCur ? 'cur' : '') + '"><div><span class="n">' + (done ? I_CHECK : esc(n)) + '</span><b>' + esc(s.text || ('第 ' + n + ' 步')) + '</b></div>' +
             (Array.isArray(s.materials) && s.materials.length ? '<small>材料：' + esc(s.materials.join('、')) + '</small>' : '') +
             (s.time ? '<small>时间：' + esc(s.time) + '</small>' : '') +
-            (s.location ? '<small>地点：' + esc(s.location) + '</small>' : '') +
+            (s.location ? '<small>地点：' + esc(s.location) + '</small><div style="margin-top:6px"><button type="button" class="ghost" style="min-height:36px;padding:4px 10px;font-size:13px" data-act="mapstep" data-loc="' + esc(s.location) + '" data-step="' + esc(s.text || ('第 ' + n + ' 步')) + '" data-time="' + esc(s.time || '') + '">查看该步位置与到院导诊</button></div>' : '') +
             (url ? '<small><a href="' + esc(url) + '" target="_blank" rel="noopener">医院官方说明</a></small>' : '') + '</div>';
     }).join('');
 }
@@ -5622,7 +6125,7 @@ function careView() {
     const cardHead = staff
         ? '<h2>' + esc(role.name) + ' <small>' + role.id + ' · ' + role.code + '</small></h2><p class="sub">' + esc(role.desc) + '</p>'
         : '<div class="tlh" style="margin-bottom:4px"><h2 style="margin:0">AI 陪诊助手</h2><span class="sub">' + esc(tenant || '默认') + ' · ' + esc(CARE_AUTH.user) + '</span></div><p class="sub">资料整理 · 复诊准备 · 沟通要点（不诊断、不替代医生）</p>';
-    return '<div class="bar"><button class="ghost" data-care="home">‹ 返回首页</button><button class="ghost" data-care="logout">退出登录</button></div>' + deck +
+    return '<div class="bar"><button class="ghost" data-care="home">‹ 返回首页</button><div style="display:flex;gap:8px;flex-wrap:wrap">' + (isBasicTier() ? '' : '<button class="ghost" data-act="caretr" data-mode="med_to_plain">术语/方言翻译</button>') + '<button class="ghost" data-care="logout">退出登录</button></div></div>' + deck +
         '<div class="card">' + cardHead +
         '<div class="care-chat" id="careChat">' + chat + '</div>' +
         '<textarea id="careInput" rows="3" aria-label="输入问题" placeholder="' + esc(role.ex) + '">' + esc(draft) + '</textarea>' +
@@ -5892,9 +6395,10 @@ document.getElementById('authForm').addEventListener('submit', async function (e
 "   · 药物管理：药名 / 剂量（照处方写）/ 备注 / 添加这种药、调整剂量、恢复使用 / 标记停用",
 "   · 化验指标：名称 / 单位 / 下限 / 上限 / 添加数值、添加指标、导出 CSV、导出 PDF、保存模板",
 "【8. 医院服务与惠民活动卡片】：",
-"   · 按钮：参加惠民活动、体验医院服务、加入想问清单、查看我的凭证、到院核销（工作人员操作）、确认核销、凭证",
-"【9. 底部 AI 陪诊助手】：",
-"   · 按钮：发送、清空对话、开始说话",
+"   · 按钮：到院路线与导诊位置（含院内流程位置、院区路线规划、周边停车场/地铁/公交/药店检索）、参加惠民活动、体验医院服务、加入想问清单、查看我的凭证、到院核销（工作人员操作）、确认核销、凭证",
+"【9. AI 陪诊助手与医患沟通翻译】（仅智能版可用，通用版不显示）：",
+"   · 首页入口：听懂医生的话（术语译大白话）、方言转普通话（给医生看，支持朗读与大字展示）",
+"   · 按钮：发送、清空对话、开始说话、术语/方言翻译",
 "",
 "=== 提醒铃铛（右上角铃铛图标） ===",
 "· 可以添加提醒（内容 + 时间，如『明天上午9点吃药』），到点浏览器通知（需保持页面打开并允许通知）。",

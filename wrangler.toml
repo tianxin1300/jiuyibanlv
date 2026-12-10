@@ -31,9 +31,9 @@ id = "6f56242d19284338b3d2332d823e412d"
 # binding = "CARE_ASSETS"
 # bucket_name = "jiuyibanlv-care-assets"
 
-# 每日北京时间 00:00（UTC 16:00）执行：到点提醒、定时任务、患者码过期下线与 30 天清理。
+# 每 5 分钟执行到点提醒与定时任务；患者码过期清理与每日全量备份内置按日去重标记，每天仅执行一次。
 [triggers]
-crons = ["0 16 * * *"]
+crons = ["*/5 * * * *"]
 
 # 环境标记：测试清除接口只在 APP_ENV=test 时可用，避免误清生产数据。
 [vars]
@@ -46,6 +46,7 @@ DOMESTIC_LLM_ONLY = "1"
 # name = "juyiibanlvzhinengai-test"
 # [env.test.vars]
 # APP_ENV = "test"
+# DOMESTIC_LLM_ONLY = "1"
 # [[env.test.kv_namespaces]]
 # binding = "KV"
 # id = "<测试 KV namespace id>"
